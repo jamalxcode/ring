@@ -37,103 +37,119 @@ public final class MainActivity extends Activity {
     private static final int BG=Color.rgb(16,16,27),CARD=Color.rgb(31,30,48);
     private static final int TEXT=Color.rgb(248,246,255),MUTED=Color.rgb(188,185,207),PURPLE=Color.rgb(175,162,255);
     private static final long TIMEOUT_MS=180_000;
-    // Serializes media and system-sound changes even across activity recreation.
     private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
-    private final Handler ui=new Handler(Looper.getMainLooper());
-    private final ArrayList<View> controls=new ArrayList<>();
-    private final ArrayDeque<Share> shares=new ArrayDeque<>();
+    private static final ExecutorService ANALYSIS=Executors.newSingleThreadExecutor();
+    private enum Page { HOME, EDITOR, SUCCESS, LIBRARY, SETTINGS }
+    private enum Playback { NONE, CLIP, ORIGINAL, LIBRARY, TEST }
     private record Share(Uri uri,String link){}
     private record Imported(File file,String title,List<AudioEngine.Track> tracks){}
     private interface ImportJob {String run(File file,JobControl job)throws Exception;}
-    private PermissionFlow.Request pendingPermission;
-    private boolean permissionReturned,permissionPaused;
-    private boolean linksOpen,optionsOpen;
-    private LinearLayout editor,linkPanel,optionsPanel,trackPanel,clipOptions;
-    private Button linkToggle,optionsToggle,choose,preset15,preset30,preset60;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ArrayList<View> controls=new ArrayList<>(),libraryControls=new ArrayList<>();
+    private final ArrayDeque<Share> shares=new ArrayDeque<>();
+    private final int[] categories={RingtoneManager.TYPE_RINGTONE,RingtoneManager.TYPE_NOTIFICATION,RingtoneManager.TYPE_ALARM};
+    private Page page=Page.HOME,returnPage=Page.HOME,initialPage=Page.HOME;
+    private LinearLayout home,editor,success,library,settings,linkPanel,advancedPanel,trackPanel,suggestBox,libraryItems,actions;
+    private ScrollView scroll;
     private EditText link,name;
-    private TextView sourceLabel,segmentLabel,status;
-    private SeekBar start,length;
+    private TextView sourceLabel,segmentLabel,status,waveHint,sourceTime,volumeLabel,successBody,libraryHeading;
+    private SeekBar start,length,gain;
     private ProgressBar progress;
-    private Button preview,install,restore,minus,plus,cancel,clear,remove;
-    private Spinner type,track;
-    private CheckBox compact;
+    private Button back,homeChoose,continueClip,linkToggle,advancedToggle,preview,install,minus,plus,preset15,preset30,preset60,cancel,details,original,startHere,quick,test,undo;
+    private Button[] categoryButtons,restoreButtons;
+    private Spinner track;
+    private CheckBox compact,balance,fade;
+    private WaveformView waveform;
     private SessionStore sessions;
-    private File source,previewFile;
-    private String sourceTitle="";
+    private File source,cachedClip;
+    private PermissionFlow.Selection cachedSelection;
+    private String sourceTitle="",technicalDetail="",successTitle="";
     private List<AudioEngine.Track> tracks=java.util.Collections.emptyList();
+    private int category=0,activeTrack=-1,successType=RingtoneManager.TYPE_RINGTONE;
+    private Uri successUri;
     private long durationMs;
-    private boolean busy,updating,destroyed,foreground,waitingLink;
-    private JobControl active;
-    private Runnable timeout;
+    private boolean busy,updating,destroyed,foreground,waitingLink,linksOpen,advancedOpen,permissionReturned,permissionPaused,selectionTouched;
+    private PermissionFlow.Request pendingPermission;
+    private JobControl active,analysisJob;
+    private AudioAnalysis.Result analysisResult;
+    private Runnable timeout,playTick,testTimeout;
     private MediaPlayer player;
+    private Playback playback=Playback.NONE;
+    private String playingKey;
+    private boolean prepared;
     private AudioFocusRequest focus;
     private AudioManager audio;
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state); sessions=new SessionStore(this);audio=getSystemService(AudioManager.class);
-        if(state!=null) {
-            Bundle request=state.getBundle("permissionRequest");
-            if(request!=null){
-                int category=request.getInt("type");
-                PermissionFlow.Selection selection=request.getBoolean("restore")?null:new PermissionFlow.Selection(
-                        request.getString("sourceId"),request.getInt("track"),request.getLong("start"),
-                        request.getLong("end"),category,request.getString("title"),request.getBoolean("compact"));
-                pendingPermission=new PermissionFlow.Request(request.getBoolean("restore"),category,selection);permissionPaused=true;
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);sessions=new SessionStore(this);audio=getSystemService(AudioManager.class);
+        if(state!=null){
+            try{initialPage=Page.valueOf(state.getString("page","HOME"));}catch(Exception ignored){}
+            advancedOpen=state.getBoolean("advancedOpen");linksOpen=state.getBoolean("linksOpen");waitingLink=state.getBoolean("waitingLink");
+            successType=state.getInt("successType",categories[0]);successTitle=state.getString("successTitle","");
+            String uri=state.getString("successUri");successUri=uri==null?null:Uri.parse(uri);
+            Bundle r=state.getBundle("permissionRequest");
+            if(r!=null){
+                int type=r.getInt("type");String key=r.getString("toneKey");boolean restore=r.getBoolean("restore");
+                PermissionFlow.Selection selection=restore||key!=null?null:new PermissionFlow.Selection(
+                        r.getString("sourceId"),r.getInt("track"),r.getLong("start"),r.getLong("end"),type,
+                        r.getString("title"),r.getBoolean("compact"),r.getBoolean("balance",true),r.getBoolean("fade",true),r.getInt("gainDb"));
+                pendingPermission=new PermissionFlow.Request(restore,type,selection,key);permissionPaused=true;
             }
-            linksOpen=state.getBoolean("linksOpen");optionsOpen=state.getBoolean("optionsOpen");waitingLink=state.getBoolean("waitingLink");
         }
         buildUi();
-        if(state!=null&&state.getString("link")!=null)link.setText(state.getString("link"));
-        startup();
-        consumeIntent(getIntent());
+        if(state!=null)link.setText(state.getString("link",""));
+        startup();consumeIntent(getIntent());
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);consumeIntent(intent);}
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("link",link.getText().toString());
-        out.putBoolean("linksOpen",linksOpen);out.putBoolean("optionsOpen",optionsOpen);out.putBoolean("waitingLink",waitingLink);
+        super.onSaveInstanceState(out);out.putString("page",page.name());out.putString("link",link.getText().toString());
+        out.putBoolean("advancedOpen",advancedOpen);out.putBoolean("linksOpen",linksOpen);out.putBoolean("waitingLink",waitingLink);
+        out.putInt("successType",successType);out.putString("successTitle",successTitle);
+        if(successUri!=null)out.putString("successUri",successUri.toString());
         if(pendingPermission!=null){
-            Bundle request=new Bundle();request.putBoolean("restore",pendingPermission.restore());request.putInt("type",pendingPermission.type());
-            PermissionFlow.Selection selection=pendingPermission.selection();
-            if(selection!=null){
-                request.putString("sourceId",selection.sourceId());request.putInt("track",selection.track());
-                request.putLong("start",selection.startMs());request.putLong("end",selection.endMs());
-                request.putString("title",selection.title());request.putBoolean("compact",selection.compact());
-            }
-            out.putBundle("permissionRequest",request);
+            Bundle r=new Bundle();r.putBoolean("restore",pendingPermission.restore());r.putInt("type",pendingPermission.type());r.putString("toneKey",pendingPermission.toneKey());
+            PermissionFlow.Selection s=pendingPermission.selection();
+            if(s!=null){r.putString("sourceId",s.sourceId());r.putInt("track",s.track());r.putLong("start",s.startMs());r.putLong("end",s.endMs());r.putString("title",s.title());
+                r.putBoolean("compact",s.compact());r.putBoolean("balance",s.balance());r.putBoolean("fade",s.fade());r.putInt("gainDb",s.gainDb());}
+            out.putBundle("permissionRequest",r);
         }
         saveSession(false);
     }
+    private String t(int id,Object... args){return args.length==0?getString(id):getString(id,args);}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private TextView text(String value,int size,int color,boolean bold){
-        TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
+        TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;
     }
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private void add(LinearLayout parent,View view,int margin){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(margin);parent.addView(view,lp);}
-    private LinearLayout group(LinearLayout parent){
-        LinearLayout box=column();box.setBackground(rounded(CARD,20));box.setPadding(dp(18),dp(16),dp(18),dp(18));add(parent,box,16);return box;
-    }
-    private Button button(String title,boolean primary,Runnable callback){
+    private void heading(LinearLayout parent,int id){add(parent,text(t(id),26,TEXT,true),2);}
+    private void help(LinearLayout parent,int id){add(parent,text(t(id),14,MUTED,false),5);}
+    private LinearLayout group(LinearLayout parent){LinearLayout box=column();box.setBackground(rounded(CARD,20));box.setPadding(dp(16),dp(15),dp(16),dp(16));add(parent,box,13);return box;}
+    private Button button(int title,boolean primary,Runnable action){return buttonText(t(title),primary,action);}
+    private Button buttonText(String title,boolean primary,Runnable action){
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(48));b.setTextColor(primary?BG:TEXT);
         b.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
                 new int[]{Color.rgb(83,81,101),primary?PURPLE:Color.rgb(63,61,86)}));
-        b.setOnClickListener(v->callback.run());controls.add(b);return b;
+        b.setOnClickListener(v->action.run());controls.add(b);return b;
     }
-    private EditText field(String hint){
-        EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setHint(hint);e.setTextSize(15);controls.add(e);return e;
+    private EditText field(int hint){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setHint(t(hint));e.setTextSize(16);controls.add(e);return e;}
+    private void rowButtons(LinearLayout parent,Button... buttons){
+        LinearLayout row=new LinearLayout(this);boolean stack=getResources().getConfiguration().fontScale>1.3f;
+        row.setOrientation(stack?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+        for(int i=0;i<buttons.length;i++){
+            LinearLayout.LayoutParams p=stack?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1);
+            if(i>0){if(stack)p.topMargin=dp(4);else p.setMarginStart(dp(6));}row.addView(buttons[i],p);
+        }add(parent,row,6);
     }
-    private void rowButtons(LinearLayout parent,Button left,Button right){
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(left,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(8);row.addView(right,p);add(parent,row,8);
-    }
-    private Spinner spinner(LinearLayout parent,String[] values){
-        Spinner s=new Spinner(this);setOptions(s,values);controls.add(s);add(parent,s,8);return s;
-    }
+    private Spinner spinner(LinearLayout parent){Spinner s=new Spinner(this);s.setMinimumHeight(dp(48));controls.add(s);add(parent,s,5);return s;}
     private void setOptions(Spinner s,String[] values){
-        ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);
-        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);
+        ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);
     }
+    private CheckBox check(LinearLayout parent,int label,boolean initial){
+        CheckBox b=new CheckBox(this);b.setText(t(label));b.setTextColor(TEXT);b.setTextSize(16);b.setMinHeight(dp(48));b.setChecked(initial);controls.add(b);add(parent,b,4);return b;
+    }
+    private SeekBar seek(LinearLayout parent,int label,int max){SeekBar bar=new SeekBar(this);bar.setContentDescription(t(label));bar.setMax(max);bar.setMinimumHeight(dp(48));controls.add(bar);add(parent,bar,3);return bar;}
 
     private void buildUi(){
         LinearLayout shell=column();shell.setBackgroundColor(BG);
@@ -144,245 +160,340 @@ public final class MainActivity extends Activity {
             }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
-        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout root=column();root.setPadding(dp(20),dp(20),dp(20),dp(16));scroll.addView(root);
-        add(root,text("Ring",38,TEXT,true),0);add(root,text("Choose a sound. Make it yours.",16,MUTED,false),2);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(14),dp(7),dp(14),dp(3));
+        back=button(R.string.back,false,this::navigateBack);header.addView(back,new LinearLayout.LayoutParams(-2,-2));
+        TextView brand=text(t(R.string.app_name),31,TEXT,true);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.setMarginStart(dp(10));header.addView(brand,bp);shell.addView(header);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout root=column();root.setPadding(dp(18),dp(12),dp(18),dp(20));scroll.addView(root);
+        home=column();editor=column();success=column();library=column();settings=column();
+        for(LinearLayout panel:new LinearLayout[]{home,editor,success,library,settings})add(root,panel,0);
 
-        LinearLayout input=group(root);add(input,text("1. Choose your audio",20,TEXT,true),0);
-        choose=button("Choose audio or video",true,this::chooseFile);add(input,choose,8);
-        add(input,text("Select a file from your device, or share a file to Ring. Your original stays unchanged.",13,MUTED,false),4);
-        linkToggle=button("Import from a link",false,()->setLinksOpen(!linksOpen));add(input,linkToggle,8);
-        linkPanel=column();add(input,linkPanel,2);
-        link=field("Paste a media link");link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);add(linkPanel,link,4);
-        rowButtons(linkPanel,button("Paste link",false,this::pasteLink),button("Use link",false,this::useLink));
-        add(linkPanel,text("Use a direct HTTPS link to your own or public-domain media. For your YouTube uploads, Ring will show you how to save the video first.",13,MUTED,false),8);
+        heading(home,R.string.home_title);
+        help(home,R.string.home_intro);
+        LinearLayout importCard=group(home);
+        homeChoose=button(R.string.choose_file,true,this::chooseFile);add(importCard,homeChoose,0);help(importCard,R.string.choose_hint);
+        linkToggle=button(R.string.paste_link,false,()->{
+            setLinksOpen(!linksOpen);if(linksOpen&&link.getText().length()==0)pasteLink(false);
+        });add(importCard,linkToggle,9);
+        linkPanel=column();add(importCard,linkPanel,0);
+        link=field(R.string.link_hint);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);add(linkPanel,link,4);
+        rowButtons(linkPanel,button(R.string.paste_link,false,()->pasteLink(true)),button(R.string.use_link,true,this::useLink));
+        help(linkPanel,R.string.link_help);
+        continueClip=button(R.string.continue_clip,false,()->{showPage(Page.EDITOR);message(t(R.string.restored_session));});add(home,continueClip,8);
+        add(home,button(R.string.library,false,this::openLibrary),8);
+        add(home,button(R.string.settings_help,false,()->{returnPage=Page.HOME;showPage(Page.SETTINGS);message("");}),6);
         setLinksOpen(linksOpen);
 
-        editor=group(root);add(editor,text("2. Choose the clip",20,TEXT,true),0);
-        sourceLabel=text("No file selected",16,MUTED,true);add(editor,sourceLabel,5);
-        trackPanel=column();add(editor,trackPanel,6);add(trackPanel,text("Audio track",14,MUTED,false),0);
-        track=spinner(trackPanel,new String[]{"No audio track"});
-        segmentLabel=text("Select a file to choose a segment.",16,PURPLE,true);add(editor,segmentLabel,12);
-        add(editor,text("Start position",14,MUTED,false),12);start=new SeekBar(this);start.setContentDescription("Start position");start.setMax(0);controls.add(start);add(editor,start,4);
-        minus=button("− 1 second",false,()->adjustStart(-1000));plus=button("+ 1 second",false,()->adjustStart(1000));rowButtons(editor,minus,plus);
-        add(editor,text("Clip length (up to 60 seconds)",14,MUTED,false),10);length=new SeekBar(this);length.setMin(1);length.setMax(60);length.setContentDescription("Clip duration");controls.add(length);add(editor,length,4);
-        LinearLayout presets=new LinearLayout(this);
-        preset15=button("15 s",false,()->setLength(15));preset30=button("30 s",false,()->setLength(30));preset60=button("60 s",false,()->setLength(60));
-        for(Button b:new Button[]{preset15,preset30,preset60}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=dp(3);presets.addView(b,lp);}
-        add(editor,presets,4);
-        add(editor,text("Preview before setting your sound. Short files use their available length.",13,MUTED,false),6);
+        heading(editor,R.string.editor_title);
+        sourceLabel=text("",15,MUTED,true);add(editor,sourceLabel,6);
+        LinearLayout waveCard=group(editor);
+        waveform=new WaveformView(this);controls.add(waveform);waveCard.addView(waveform,new LinearLayout.LayoutParams(-1,dp(132)));
+        waveform.setListener((from,len,finished)->{
+            if(!isEditing())return;selectionTouched=true;applyRange(from,len,true);if(finished)saveSession(false);
+        });
+        segmentLabel=text("",16,PURPLE,true);add(waveCard,segmentLabel,4);waveHint=text(t(R.string.analyse),13,MUTED,false);add(waveCard,waveHint,4);
+        sourceTime=text("",14,MUTED,false);add(waveCard,sourceTime,4);
+        original=button(R.string.listen_original,false,this::toggleOriginal);
+        startHere=button(R.string.start_here,false,this::usePlaybackPosition);rowButtons(waveCard,original,startHere);
+        quick=button(R.string.quick_first,true,this::quickClip);add(waveCard,quick,4);
+        suggestBox=column();add(waveCard,suggestBox,5);
+        add(waveCard,text(t(R.string.duration),15,MUTED,true),10);
+        preset15=buttonText(t(R.string.seconds,15),false,()->setLength(15));preset30=buttonText(t(R.string.seconds,30),false,()->setLength(30));preset60=buttonText(t(R.string.seconds,60),false,()->setLength(60));rowButtons(waveCard,preset15,preset30,preset60);
+        LinearLayout choice=group(editor);add(choice,text(t(R.string.where),19,TEXT,true),0);
+        categoryButtons=new Button[]{button(R.string.calls,false,()->selectCategory(0,true)),button(R.string.notifications,false,()->selectCategory(1,true)),button(R.string.alarms,false,()->selectCategory(2,true))};
+        rowButtons(choice,categoryButtons);help(choice,R.string.category_help);
+
+        advancedToggle=button(R.string.advanced,false,()->setAdvancedOpen(!advancedOpen));add(editor,advancedToggle,10);
+        advancedPanel=group(editor);
+        add(advancedPanel,text(t(R.string.precision),19,TEXT,true),0);
+        trackPanel=column();add(advancedPanel,trackPanel,6);add(trackPanel,text(t(R.string.audio_track),14,MUTED,false),0);
+        track=spinner(trackPanel);setOptions(track,new String[]{t(R.string.no_audio)});
+        add(advancedPanel,text(t(R.string.start_position),14,MUTED,false),8);start=seek(advancedPanel,R.string.start_position,0);
+        minus=button(R.string.minus_second,false,()->adjustStart(-1000));plus=button(R.string.plus_second,false,()->adjustStart(1000));rowButtons(advancedPanel,minus,plus);
+        rowButtons(advancedPanel,button(R.string.zoom_in,false,()->waveform.zoom(true)),button(R.string.zoom_out,false,()->waveform.zoom(false)));
+        add(advancedPanel,text(t(R.string.duration),14,MUTED,false),9);length=seek(advancedPanel,R.string.duration,60);length.setMin(1);
         SeekBar.OnSeekBarChangeListener changed=new SeekBar.OnSeekBarChangeListener(){
-            @Override public void onProgressChanged(SeekBar bar,int value,boolean user){if(!updating&&user){stopPreview("Clip changed.");updateRange();}}
+            @Override public void onProgressChanged(SeekBar bar,int value,boolean user){
+                if(!updating&&user&&source!=null){selectionTouched=true;applyRange(start.getProgress(),length.getProgress()*1000L,true);}
+            }
             @Override public void onStartTrackingTouch(SeekBar b){}
             @Override public void onStopTrackingTouch(SeekBar b){saveSession(false);}
-        };
-        start.setOnSeekBarChangeListener(changed);length.setOnSeekBarChangeListener(changed);
-
-        LinearLayout output=group(root);add(output,text("3. Choose where it rings",20,TEXT,true),0);
-        type=spinner(output,new String[]{"Phone ringtone","Default notification","Default alarm"});
-        type.setSelection(Math.max(0,Math.min(2,getPreferences(MODE_PRIVATE).getInt("soundType",0))));
-        add(output,text("Changes the Android default, not individual contacts, apps or alarms with their own sound.",13,MUTED,false),4);
-        restore=button("Restore previous ringtone",false,this::restoreTone);add(output,restore,8);
-        optionsToggle=button("More options & help",false,()->setOptionsOpen(!optionsOpen));add(output,optionsToggle,8);
-        optionsPanel=column();add(output,optionsPanel,4);
-        clipOptions=column();add(optionsPanel,clipOptions,0);
-        add(clipOptions,text("Sound name",14,MUTED,false),4);
-        name=field("Sound name");name.setText("My ringtone");name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});add(clipOptions,name,4);
-        add(clipOptions,text("The file name is used automatically. Change it only if you want to.",13,MUTED,false),4);
-        compact=new CheckBox(this);compact.setText("Smaller file (compact WAV)");compact.setTextColor(TEXT);controls.add(compact);add(clipOptions,compact,8);
-        add(clipOptions,text("Ring uses compatible WAV automatically. Compact mode saves space, with slightly reduced audio quality.",13,MUTED,false),4);
-        compact.setChecked(getPreferences(MODE_PRIVATE).getBoolean("compact",false));
-        compact.setOnCheckedChangeListener((b,v)->{if(!updating&&!busy){stopPreview("Output format changed.");persistOptions();saveSession(false);}});
+        };start.setOnSeekBarChangeListener(changed);length.setOnSeekBarChangeListener(changed);
+        add(advancedPanel,text(t(R.string.sound_name),14,MUTED,false),9);name=field(R.string.sound_name);name.setText(t(R.string.default_name));
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});add(advancedPanel,name,3);help(advancedPanel,R.string.name_help);
+        balance=check(advancedPanel,R.string.balance,getPreferences(MODE_PRIVATE).getBoolean("balance",true));help(advancedPanel,R.string.balance_help);
+        fade=check(advancedPanel,R.string.fade,getPreferences(MODE_PRIVATE).getBoolean("fade",true));
+        volumeLabel=text(t(R.string.volume_adjust,0),14,MUTED,false);add(advancedPanel,volumeLabel,7);gain=seek(advancedPanel,R.string.extra_volume,24);gain.setProgress(12);
+        gain.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar bar,int v,boolean user){volumeLabel.setText(t(R.string.volume_adjust,v-12));if(user&&!updating)effectsChanged();}
+            @Override public void onStartTrackingTouch(SeekBar b){}
+            @Override public void onStopTrackingTouch(SeekBar b){saveSession(false);}
+        });
+        compact=check(advancedPanel,R.string.compact,getPreferences(MODE_PRIVATE).getBoolean("compact",false));help(advancedPanel,R.string.compact_help);
+        for(CheckBox b:new CheckBox[]{balance,fade,compact})b.setOnCheckedChangeListener((v,checked)->{if(!updating&&!busy)effectsChanged();});
         name.addTextChangedListener(new android.text.TextWatcher(){
             @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            @Override public void onTextChanged(CharSequence s,int start,int before,int count){if(!updating&&!busy)saveSession(false);}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){if(!updating&&!busy){selectionTouched=true;invalidateCache();saveSession(false);}}
             @Override public void afterTextChanged(android.text.Editable value){}
         });
-        clear=button("Clear editing session",false,this::clearSession);add(clipOptions,clear,8);
-        add(optionsPanel,text("Preview uses media volume. Your actual ringtone uses Android’s ringtone volume.",13,MUTED,false),8);
-        add(optionsPanel,button("Open Android sound settings",false,()->{
-            try{startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){message("Open Android Settings > Sound.");}
-        }),6);
-        remove=button("Remove unused Ring tones",false,this::removeTones);add(optionsPanel,remove,6);
-        add(optionsPanel,text("Remove old Ring-created files only when you no longer need them.",13,MUTED,false),4);
-        setOptionsOpen(optionsOpen);
+        add(advancedPanel,button(R.string.clear_clip,false,this::clearSession),9);
+        setAdvancedOpen(advancedOpen);
 
-        LinearLayout dock=column();dock.setBackgroundColor(CARD);dock.setPadding(dp(16),dp(10),dp(16),dp(10));shell.addView(dock,new LinearLayout.LayoutParams(-1,-2));
-        status=text("Opening Ring…",14,PURPLE,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(dock,status,0);
-        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.GONE);add(dock,progress,4);
-        cancel=button("Cancel operation",false,this::cancelOperation);controls.remove(cancel);cancel.setVisibility(View.GONE);add(dock,cancel,4);
-        preview=button("Preview",false,this::previewClip);install=button("Set ringtone",true,this::installTone);
-        rowButtons(dock,preview,install);
+        LinearLayout successCard=group(success);TextView mark=text("✓",48,PURPLE,true);mark.setGravity(Gravity.CENTER);mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);add(successCard,mark,0);
+        TextView successHeader=text(t(R.string.success_title),27,TEXT,true);successHeader.setGravity(Gravity.CENTER);add(successCard,successHeader,4);
+        successBody=text("",16,MUTED,false);successBody.setGravity(Gravity.CENTER);add(successCard,successBody,8);
+        test=button(R.string.test_sound,false,this::toggleTest);add(successCard,test,15);
+        add(successCard,button(R.string.done,true,()->{showPage(Page.HOME);message("");}),5);
+        undo=button(R.string.undo,false,()->requestPermission(new PermissionFlow.Request(true,successType,null)));add(successCard,undo,4);
+        add(success,button(R.string.library,false,this::openLibrary),10);
 
-        AdapterView.OnItemSelectedListener listener=new AdapterView.OnItemSelectedListener(){
+        heading(library,R.string.library);libraryHeading=text(t(R.string.library_loading),15,MUTED,false);add(library,libraryHeading,4);
+        add(library,button(R.string.refresh,false,this::loadLibrary),5);libraryItems=column();add(library,libraryItems,0);
+        add(library,button(R.string.choose_file,true,this::chooseFile),10);
+
+        heading(settings,R.string.settings_title);
+        LinearLayout settingsCard=group(settings);help(settingsCard,R.string.privacy);help(settingsCard,R.string.limits);help(settingsCard,R.string.sound_settings_help);
+        add(settingsCard,button(R.string.android_settings,false,this::openSoundSettings),8);
+        restoreButtons=new Button[3];
+        for(int i=0;i<3;i++){final int cat=categories[i];restoreButtons[i]=buttonText(t(R.string.restore,soundName(cat)),false,()->requestPermission(new PermissionFlow.Request(true,cat,null)));add(settingsCard,restoreButtons[i],5);}
+        add(settingsCard,button(R.string.remove_unused,false,this::removeTones),6);
+        add(settingsCard,button(R.string.export_help,false,this::showYouTubeHelp),6);
+
+        LinearLayout dock=column();dock.setBackgroundColor(CARD);dock.setPadding(dp(15),dp(8),dp(15),dp(8));shell.addView(dock,new LinearLayout.LayoutParams(-1,-2));
+        status=text(t(R.string.loading),14,PURPLE,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(dock,status,0);
+        details=button(R.string.details,false,()->new AlertDialog.Builder(this).setTitle(R.string.details).setMessage(technicalDetail).setPositiveButton(R.string.ok,null).show());add(dock,details,3);
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(dock,progress,3);
+        cancel=button(R.string.cancel_operation,false,this::cancelOperation);controls.remove(cancel);add(dock,cancel,3);
+        actions=column();add(dock,actions,0);preview=button(R.string.preview,false,this::previewClip);install=button(R.string.set_ringtone,true,this::installTone);rowButtons(actions,preview,install);
+
+        track.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
-                if(updating||busy||pendingPermission!=null)return;
-                if(p==track&&source!=null&&pos>=0&&pos<tracks.size()&&durationMs!=tracks.get(pos).durationMs()){
-                    stopPreview("Audio track changed.");setTrackRange(tracks.get(pos).durationMs(),0,30);
-                } else if(p==track&&source!=null)stopPreview("Audio track selected.");
-                if(p==type)persistOptions();
-                refreshControls();saveSession(false);
+                if(updating||busy||pendingPermission!=null||source==null||pos<0||pos>=tracks.size())return;
+                AudioEngine.Track selected=tracks.get(pos);
+                if(selected.index()!=activeTrack){stopPlayback(null);invalidateCache();activeTrack=selected.index();durationMs=selected.durationMs();selectionTouched=false;applyRange(0,30_000,false);startAnalysis();saveSession(false);message(t(R.string.track_changed));}
             }
             @Override public void onNothingSelected(AdapterView<?> p){}
-        };
-        track.setOnItemSelectedListener(listener);type.setOnItemSelectedListener(listener);
-        setContentView(shell);refreshControls();
+        });
+        setContentView(shell);showPage(Page.HOME);refreshControls();
     }
 
-    private void persistOptions(){
-        getPreferences(MODE_PRIVATE).edit().putInt("soundType",type.getSelectedItemPosition())
-                .putBoolean("compact",compact.isChecked()).apply();
+    private void showPage(Page next){
+        if(page!=next)stopPlayback(null);page=next;
+        home.setVisibility(next==Page.HOME?View.VISIBLE:View.GONE);editor.setVisibility(next==Page.EDITOR?View.VISIBLE:View.GONE);
+        success.setVisibility(next==Page.SUCCESS?View.VISIBLE:View.GONE);library.setVisibility(next==Page.LIBRARY?View.VISIBLE:View.GONE);settings.setVisibility(next==Page.SETTINGS?View.VISIBLE:View.GONE);
+        back.setVisibility(next==Page.HOME?View.GONE:View.VISIBLE);
+        scroll.post(()->scroll.scrollTo(0,0));refreshControls();
     }
-    private void setLinksOpen(boolean value){
-        if(!value&&waitingLink){waitingLink=false;message("Link import dismissed.");}
-        if(!value)ui.post(this::drainShares);
-        linksOpen=value;linkToggle.setText(value?"Hide link import":"Import from a link");linkPanel.setVisibility(value?View.VISIBLE:View.GONE);
+    private void navigateBack(){
+        if(busy||pendingPermission!=null){if(busy)cancelOperation();return;}
+        if(page==Page.HOME){super.onBackPressed();return;}
+        if(page==Page.SETTINGS){showPage(returnPage);message("");return;}
+        showPage(Page.HOME);message("");
     }
-    private void setOptionsOpen(boolean value){
-        optionsOpen=value;optionsToggle.setText(value?"Hide options & help":"More options & help");optionsPanel.setVisibility(value?View.VISIBLE:View.GONE);
+    @Override public void onBackPressed(){navigateBack();}
+    private void setLinksOpen(boolean open){
+        linksOpen=open;linkPanel.setVisibility(open?View.VISIBLE:View.GONE);linkToggle.setText(open?R.string.hide_link:R.string.paste_link);
+        if(!open&&waitingLink){waitingLink=false;ui.post(this::drainShares);}
     }
-    private void pasteLink(){
+    private void setAdvancedOpen(boolean open){
+        advancedOpen=open;advancedPanel.setVisibility(open?View.VISIBLE:View.GONE);advancedToggle.setText(open?R.string.hide_advanced:R.string.advanced);
+    }
+    private void pasteLink(boolean announce){
         try{
             android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
-            android.content.ClipData data=clipboard.getPrimaryClip();
-            CharSequence copied=data==null||data.getItemCount()==0?null:data.getItemAt(0).getText();
+            android.content.ClipData data=clipboard.getPrimaryClip();CharSequence copied=data==null||data.getItemCount()==0?null:data.getItemAt(0).getText();
             String value=copied==null?"":extractLink(copied.toString());
-            if(value.isEmpty()){message("Copy a media link first.");return;}
-            link.setText(value);message("Link pasted. Tap Use link.");
-        }catch(RuntimeException e){message("Paste the link into the text field.");}
+            if(value.isEmpty()){if(announce)message(t(R.string.copy_first));return;}link.setText(value);message(t(R.string.link_copied));
+        }catch(RuntimeException e){if(announce)message(t(R.string.copy_first));}
     }
-    private String soundName(int value){return switch(value){
-        case RingtoneManager.TYPE_NOTIFICATION->"notification sound";case RingtoneManager.TYPE_ALARM->"alarm sound";default->"ringtone";};}
-    private void message(String value){if(!destroyed)status.setText(value);}
+    private String soundName(int value){return t(value==RingtoneManager.TYPE_NOTIFICATION?R.string.notification_sound:value==RingtoneManager.TYPE_ALARM?R.string.alarm_sound:R.string.phone_ringtone);}
+    private int categoryFor(int value){return value==categories[1]?1:value==categories[2]?2:0;}
+    private int selectedType(){return categories[category];}
+    private void selectCategory(int index,boolean save){
+        category=Math.max(0,Math.min(2,index));refreshControls();if(save){selectionTouched=true;saveSession(false);}
+    }
+    private void message(String value){if(destroyed||status==null)return;technicalDetail="";status.setText(value);status.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);details.setVisibility(View.GONE);}
+    private boolean isEditing(){return source!=null&&!tracks.isEmpty()&&!busy&&pendingPermission==null;}
     private void refreshControls(){
-        if(install==null||progress==null||restore==null)return;
-        boolean available=!busy&&pendingPermission==null;
+        if(install==null||progress==null||restoreButtons==null)return;
+        boolean available=!busy&&pendingPermission==null,loaded=source!=null&&!tracks.isEmpty()&&available;
         for(View v:controls)v.setEnabled(available);
-        boolean hasSource=source!=null&&!tracks.isEmpty(),loaded=hasSource&&available;
-        editor.setVisibility(hasSource?View.VISIBLE:View.GONE);clipOptions.setVisibility(hasSource?View.VISIBLE:View.GONE);
-        choose.setText(hasSource?"Choose a different file":"Choose audio or video");
-        trackPanel.setVisibility(tracks.size()>1?View.VISIBLE:View.GONE);
-        name.setEnabled(loaded);track.setEnabled(loaded&&tracks.size()>1);start.setEnabled(loaded&&start.getMax()>0);
-        length.setEnabled(loaded&&length.getMax()>1);minus.setEnabled(loaded&&start.getProgress()>0);plus.setEnabled(loaded&&start.getProgress()<start.getMax());
-        preset15.setEnabled(loaded&&length.getMax()>=15);preset30.setEnabled(loaded&&length.getMax()>=30);preset60.setEnabled(loaded&&length.getMax()>=60);
-        compact.setEnabled(loaded);preview.setEnabled(loaded);install.setEnabled(loaded);clear.setEnabled(loaded);
-        String sound=soundName(selectedType());install.setText(selectedType()==RingtoneManager.TYPE_NOTIFICATION?"Set notification":selectedType()==RingtoneManager.TYPE_ALARM?"Set alarm":"Set ringtone");restore.setText("Restore previous "+sound);
-        boolean previous=ToneStore.hasPrevious(this,selectedType());restore.setVisibility(previous?View.VISIBLE:View.GONE);restore.setEnabled(available&&previous);
-        progress.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setVisibility(busy?View.VISIBLE:View.GONE);
-        cancel.setEnabled(active!=null&&!active.isCommitting());
-        preview.setVisibility(hasSource?View.VISIBLE:View.GONE);install.setVisibility(hasSource?View.VISIBLE:View.GONE);
+        if(back!=null)back.setEnabled(available);
+        continueClip.setVisibility(source==null?View.GONE:View.VISIBLE);
+        trackPanel.setVisibility(tracks.size()>1?View.VISIBLE:View.GONE);track.setEnabled(loaded&&tracks.size()>1);
+        waveform.setEnabled(loaded);start.setEnabled(loaded&&start.getMax()>0);length.setEnabled(loaded&&length.getMax()>1);
+        minus.setEnabled(loaded&&clipStart()>0);plus.setEnabled(loaded&&clipStart()<start.getMax());name.setEnabled(loaded);
+        for(CheckBox b:new CheckBox[]{compact,balance,fade})b.setEnabled(loaded);gain.setEnabled(loaded);
+        preset15.setEnabled(loaded&&durationMs>=15000);preset30.setEnabled(loaded&&durationMs>=30000);preset60.setEnabled(loaded&&durationMs>=60000);
+        for(int i=0;i<categoryButtons.length;i++){
+            Button b=categoryButtons[i];b.setSelected(i==category);b.setContentDescription(t(i==0?R.string.calls:i==1?R.string.notifications:R.string.alarms)+(i==category?" ✓":""));
+            b.setTextColor(i==category?BG:TEXT);b.setBackgroundTintList(ColorStateList.valueOf(i==category?PURPLE:Color.rgb(63,61,86)));b.setEnabled(loaded);
+        }
+        preview.setEnabled(loaded);install.setEnabled(loaded);quick.setEnabled(loaded);original.setEnabled(loaded);
+        install.setText(category==1?R.string.set_notification:category==2?R.string.set_alarm:R.string.set_ringtone);
+        original.setText(playback==Playback.ORIGINAL?R.string.stop_original:R.string.listen_original);
+        startHere.setVisibility(playback==Playback.ORIGINAL&&prepared?View.VISIBLE:View.GONE);startHere.setEnabled(loaded&&prepared);
+        test.setText(playback==Playback.TEST?R.string.stop_test:R.string.test_sound);test.setEnabled(available&&successUri!=null);
+        undo.setVisibility(ToneStore.hasPrevious(this,successType)?View.VISIBLE:View.GONE);undo.setEnabled(available);
+        for(int i=0;i<restoreButtons.length;i++){restoreButtons[i].setVisibility(ToneStore.hasPrevious(this,categories[i])?View.VISIBLE:View.GONE);restoreButtons[i].setEnabled(available);}
+        actions.setVisibility(page==Page.EDITOR&&source!=null?View.VISIBLE:View.GONE);
+        progress.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(active!=null&&!active.isCommitting());
+        details.setVisibility(!technicalDetail.isEmpty()&&!busy?View.VISIBLE:View.GONE);
+        if(page==Page.LIBRARY)updateLibraryPlayback();
     }
-    private void setLength(int seconds){
-        stopPreview("Clip changed.");length.setProgress(Math.min(seconds,length.getMax()));updateRange();saveSession(false);
-    }
-    private int selectedType(){return switch(type.getSelectedItemPosition()){
-        case 1->RingtoneManager.TYPE_NOTIFICATION;case 2->RingtoneManager.TYPE_ALARM;default->RingtoneManager.TYPE_RINGTONE;};}
     private AudioEngine.Track selectedTrack(){int p=track.getSelectedItemPosition();return p>=0&&p<tracks.size()?tracks.get(p):null;}
     private long clipLength(){return Math.min(durationMs,length.getProgress()*1000L);}
     private long clipStart(){return start.getProgress();}
-    private String clock(long ms){return String.format(Locale.US,"%02d:%02d.%01d",ms/60000,(ms/1000)%60,(ms%1000)/100);}
-    private void setTrackRange(long duration,int position,int seconds){
-        updating=true;durationMs=duration;length.setMax((int)Math.min(60,Math.max(1,(duration+999)/1000)));
-        length.setProgress(Math.max(1,Math.min(seconds,length.getMax())));
-        start.setMax((int)Math.max(0,duration-clipLength()));start.setProgress(Math.max(0,Math.min(position,start.getMax())));updating=false;updateRange();
+    private String clock(long ms){return String.format(Locale.getDefault(),"%02d:%02d",ms/60000,(ms/1000)%60);}
+    private void applyRange(long position,long duration,boolean changed){
+        if(source==null||durationMs<=0)return;
+        if(changed){if(playback==Playback.CLIP)stopPlayback(null);invalidateCache();}
+        updating=true;length.setMax((int)Math.min(60,Math.max(1,(durationMs+999)/1000)));
+        length.setProgress(Math.max(1,Math.min(length.getMax(),(int)Math.round(duration/1000.0))));
+        start.setMax((int)Math.max(0,durationMs-clipLength()));start.setProgress((int)Math.max(0,Math.min(position,start.getMax())));
+        updating=false;updateRange();if(changed)saveSession(false);
     }
     private void updateRange(){
-        if(source==null)return;updating=true;start.setMax((int)Math.max(0,durationMs-clipLength()));
-        segmentLabel.setText(clock(clipStart())+"  to  "+clock(clipStart()+clipLength())+"  •  "+
-                String.format(Locale.US,"%.1f s",clipLength()/1000.0));updating=false;refreshControls();
+        if(source==null)return;
+        String range=t(R.string.range,clock(clipStart()),clock(clipStart()+clipLength()),String.format(Locale.getDefault(),"%.1f",clipLength()/1000.0));
+        segmentLabel.setText(range);waveform.setContentDescription(range);waveform.setSelection(clipStart(),clipLength());refreshControls();
     }
-    private void adjustStart(int delta){stopPreview("Clip changed.");start.setProgress(Math.max(0,Math.min(start.getMax(),start.getProgress()+delta)));updateRange();saveSession(false);}
-
-    private JobControl begin(String text){
-        if(busy||destroyed)return null;
-        busy=true;active=new JobControl(TIMEOUT_MS);JobControl job=active;message(text);refreshControls();
-        timeout=()->{if(active==job&&job.cancel("Operation timed out.")){message("Timing out and cleaning up…");cancel.setEnabled(false);}};
+    private void setLength(int seconds){selectionTouched=true;applyRange(clipStart(),seconds*1000L,true);}
+    private void adjustStart(int delta){selectionTouched=true;applyRange(clipStart()+delta,clipLength(),true);}
+    private void effectsChanged(){
+        if(playback==Playback.CLIP)stopPlayback(null);selectionTouched=true;invalidateCache();
+        getPreferences(MODE_PRIVATE).edit().putBoolean("balance",balance.isChecked()).putBoolean("fade",fade.isChecked()).putBoolean("compact",compact.isChecked()).apply();saveSession(false);
+    }
+    private void invalidateCache(){
+        cachedSelection=null;if(cachedClip!=null){if(playback==Playback.CLIP)stopPlayback(null);cachedClip.delete();cachedClip=null;}
+    }
+    private void cancelAnalysis(){if(analysisJob!=null){analysisJob.cancel("Analysis stopped.");analysisJob=null;}analysisResult=null;}
+    private final ArrayList<View> suggestionControls=new ArrayList<>();
+    private void clearSuggestions(){for(View v:suggestionControls)controls.remove(v);suggestionControls.clear();suggestBox.removeAllViews();}
+    private void startAnalysis(){
+        cancelAnalysis();clearSuggestions();AudioEngine.Track selected=selectedTrack();File input=source;if(selected==null||input==null)return;
+        waveform.setData(durationMs,null);waveform.setSelection(clipStart(),clipLength());waveHint.setText(R.string.analyse);sourceTime.setText(t(R.string.source_time,clock(0),clock(durationMs)));
+        refreshQuick();JobControl job=new JobControl(120_000);analysisJob=job;
+        ANALYSIS.execute(()->{
+            try{
+                AudioAnalysis.Result result=AudioAnalysis.scan(input,selected,getCacheDir(),job);job.check();
+                ui.post(()->{
+                    if(destroyed||analysisJob!=job||source==null||!input.equals(source)||activeTrack!=selected.index())return;
+                    analysisJob=null;analysisResult=result;waveform.setData(durationMs,result.peaks());waveform.setSelection(clipStart(),clipLength());
+                    waveHint.setText(result.sampled()?R.string.sampled:R.string.analysed);renderSuggestions();refreshQuick();
+                    if(!selectionTouched&&!busy&&pendingPermission==null&&playback==Playback.NONE&&result.suggestions().length>0){
+                        applyRange(result.suggestions()[0],Math.min(30_000,durationMs),false);saveSession(false);
+                    }
+                });
+            }catch(Exception e){ui.post(()->{if(!destroyed&&analysisJob==job){analysisJob=null;waveHint.setText(R.string.analysis_unavailable);refreshQuick();}});}
+        });
+    }
+    private void refreshQuick(){quick.setText(analysisResult!=null&&analysisResult.suggestions().length>0?R.string.quick:durationMs<=30000?R.string.quick_short:R.string.quick_first);}
+    private void renderSuggestions(){
+        clearSuggestions();if(analysisResult==null||analysisResult.suggestions().length==0)return;
+        add(suggestBox,text(t(R.string.suggestions),15,MUTED,true),3);
+        long[] suggestions=analysisResult.suggestions();for(int i=0;i<suggestions.length;i++){
+            final long from=suggestions[i];String label=t(R.string.suggestion,i==0?t(R.string.recommended):t(R.string.alternative,i+1),clock(from));
+            Button b=buttonText(label,false,()->{selectionTouched=true;applyRange(from,Math.min(30_000,durationMs),true);message(t(R.string.quick_ready));});
+            suggestionControls.add(b);add(suggestBox,b,3);
+        }refreshControls();
+    }
+    private void quickClip(){selectionTouched=true;long from=analysisResult!=null&&analysisResult.suggestions().length>0?analysisResult.suggestions()[0]:0;applyRange(from,Math.min(30_000,durationMs),true);message(t(R.string.quick_ready));}
+    
+    private JobControl begin(int label){
+        if(busy||destroyed||pendingPermission!=null)return null;
+        busy=true;active=new JobControl(TIMEOUT_MS);JobControl job=active;message(t(label));refreshControls();
+        timeout=()->{if(active==job&&job.cancel("Operation timed out.")){message(t(R.string.timeout_clean));cancel.setEnabled(false);}};
         ui.postDelayed(timeout,TIMEOUT_MS);return job;
     }
     private void cancelOperation(){
-        if(active!=null&&active.cancel("Canceled by user.")){message("Canceling and cleaning up…");cancel.setEnabled(false);}
-        else if(active!=null&&active.isCommitting()){message("Finalizing system sound change…");cancel.setEnabled(false);}
+        if(active!=null&&active.cancel("Canceled by user.")){message(t(R.string.canceling));cancel.setEnabled(false);}
+        else if(active!=null&&active.isCommitting()){message(t(R.string.finalizing));cancel.setEnabled(false);}
     }
     private void finish(JobControl job,String text){
         if(destroyed||active!=job)return;
-        if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;active=null;busy=false;message(text);refreshControls();
-        ui.post(()->{maybeResumePermission();drainShares();});
+        if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;active=null;busy=false;message(text);refreshControls();ui.post(()->{maybeResumePermission();drainShares();});
     }
-    private void fail(JobControl job,String action,Exception e){
+    private void problem(String detail,int label){
+        message(t(label));technicalDetail=detail==null?"":detail;refreshControls();
+    }
+    private void fail(JobControl job,Exception e,int fallback){
         String detail=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
         try{job.check();}catch(IOException canceled){detail=canceled.getMessage();}
-        String report=detail.equals("Canceled by user.")?"Canceled. Your previous sound is unchanged.":
-                detail.equals("Operation timed out.")?"Operation timed out. Try a shorter or smaller file.":action+" failed: "+detail;
-        runOnUiThread(()->finish(job,report));
+        String low=detail.toLowerCase(Locale.ROOT);
+        int error=detail.equals("Canceled by user.")?R.string.canceled:detail.equals("Operation timed out.")?R.string.timed_out:
+                low.contains("250 mi")||low.contains("too large")?R.string.error_size:
+                low.contains("permission")||e instanceof SecurityException?R.string.error_permission:
+                low.contains("default was changed")?R.string.error_restore:
+                low.contains("currently used")?R.string.error_delete:
+                low.contains("no longer available")?R.string.error_saved:
+                low.contains("unsupported")||low.contains("encrypted")||low.contains("decoder")||low.contains("no supported audio")?R.string.error_format:fallback;
+        String report=detail;runOnUiThread(()->{if(destroyed||active!=job)return;finish(job,t(error));if(error!=R.string.canceled&&error!=R.string.timed_out){technicalDetail=report;refreshControls();}});
     }
 
     private void startup(){
-        JobControl job=begin("Restoring session…");if(job==null)return;
+        // Startup must restore the exact clip before a pending permission request can resume.
+        PermissionFlow.Request pending=pendingPermission;pendingPermission=null;JobControl job=begin(R.string.restoring_session);pendingPermission=pending;refreshControls();if(job==null)return;
         WORKER.execute(()->{
             try{
-                String recoveryWarning="";
-                try{ToneStore.recover(getApplicationContext());}
-                catch(Exception e){recoveryWarning=" Sound recovery is pending; check settings before changing sounds.";}
-                final String warning=recoveryWarning;
-                sessions.cleanup();File[] cache=getCacheDir().listFiles();
-                if(cache!=null)for(File f:cache)if(f.isFile()&&(f.getName().startsWith("clip-")||f.getName().startsWith("source-")))f.delete();
-                SessionStore.State state=sessions.load();
-                List<AudioEngine.Track> restored=state==null?java.util.Collections.emptyList():AudioEngine.inspect(state.file(),job);
+                boolean warning=false;try{ToneStore.recover(getApplicationContext());}catch(Exception e){warning=true;}
+                final boolean recoveryWarning=warning;
+                sessions.cleanup();File[] cache=getCacheDir().listFiles();if(cache!=null)for(File f:cache)if(f.isFile()&&(f.getName().startsWith("clip-")||f.getName().startsWith("source-")))f.delete();
+                SessionStore.State state=sessions.load();List<AudioEngine.Track> restored=state==null?java.util.Collections.emptyList():AudioEngine.inspect(state.file(),job);
                 runOnUiThread(()->{
                     if(destroyed||active!=job)return;
                     try{
-                        job.check();
-                        if(state!=null)adopt(new Imported(state.file(),state.sourceTitle(),restored),state);
-                        finish(job,(state==null?"Choose an audio or video file to get started.":"Last clip restored. Preview it or set your sound.")+warning);
-                    }catch(Exception e){fail(job,"Session",e);}
+                        job.check();if(state!=null)adopt(new Imported(state.file(),state.sourceTitle(),restored),state);
+                        if(initialPage==Page.SUCCESS&&successUri!=null){successBody.setText(t(R.string.success_body,successTitle,soundName(successType)));showPage(Page.SUCCESS);}
+                        else if(state!=null&&(initialPage==Page.EDITOR||pendingPermission!=null||initialPage==Page.HOME))showPage(Page.EDITOR);
+                        else showPage(Page.HOME);
+                        finish(job,t(state==null?R.string.ready_home:R.string.restored_session)+(recoveryWarning?" "+t(R.string.recovery_warning):""));
+                        if(state!=null)startAnalysis();
+                        if(initialPage==Page.LIBRARY&&pendingPermission==null&&!waitingLink)openLibrary();
+                        else if(initialPage==Page.SETTINGS&&pendingPermission==null)showPage(Page.SETTINGS);
+                    }catch(Exception e){fail(job,e,R.string.error_general);}
                 });
-            }catch(Exception e){fail(job,"Session recovery",e);}
+            }catch(Exception e){fail(job,e,R.string.error_general);}
         });
     }
-
     private SessionStore.State currentState(){
-        AudioEngine.Track t=selectedTrack();if(source==null||t==null)return null;
-        return new SessionStore.State(source,sourceTitle,name.getText().toString(),t.index(),start.getProgress(),
-                length.getProgress(),type.getSelectedItemPosition(),compact.isChecked());
+        AudioEngine.Track track=selectedTrack();if(source==null||track==null)return null;
+        return new SessionStore.State(source,sourceTitle,name.getText().toString(),track.index(),start.getProgress(),length.getProgress(),category,compact.isChecked(),balance.isChecked(),fade.isChecked(),gain.getProgress()-12);
     }
     private void saveSession(boolean durable){
-        try{sessions.save(currentState(),durable);}catch(IOException e){message("Could not save editing session: "+e.getMessage());}
+        try{sessions.save(currentState(),durable);}catch(IOException e){problem(e.getMessage(),R.string.error_storage);}
     }
     private void adopt(Imported imported,SessionStore.State state)throws IOException{
-        File previous=source;
-        int selection=0;
+        File previous=source;int selection=0;
         if(state!=null)for(int i=0;i<imported.tracks().size();i++)if(imported.tracks().get(i).index()==state.track())selection=i;
-        AudioEngine.Track t=imported.tracks().get(selection);
+        AudioEngine.Track trackInfo=imported.tracks().get(selection);
         String title=state==null?imported.title().replaceFirst("\\.[^.]+$",""):state.toneTitle();
         int seconds=state==null?30:state.length();int position=state==null?0:state.start();
-        int safeSeconds=Math.max(1,Math.min(seconds,(int)Math.min(60,(t.durationMs()+999)/1000)));
-        int safeStart=(int)Math.max(0,Math.min(position,t.durationMs()-Math.min(t.durationMs(),safeSeconds*1000L)));
-        // Save the replacement before deleting the previous source.
-        sessions.save(new SessionStore.State(imported.file(),imported.title(),title,t.index(),safeStart,safeSeconds,
-                state==null?type.getSelectedItemPosition():state.type(),state==null?compact.isChecked():state.compact()),true);
-        source=imported.file();sourceTitle=imported.title();tracks=imported.tracks();updating=true;
-        sourceLabel.setText(sourceTitle);name.setText(title);
-        setOptions(track,tracks.stream().map(AudioEngine.Track::label).toArray(String[]::new));track.setSelection(selection);
-        if(state!=null){type.setSelection(Math.max(0,Math.min(2,state.type())));compact.setChecked(state.compact());}
-        setTrackRange(t.durationMs(),safeStart,safeSeconds);updating=false;persistOptions();
-        if(previous!=null&&!previous.equals(source))previous.delete();
-        if(state==null)setLinksOpen(false);
+        int safeSeconds=Math.max(1,Math.min(seconds,(int)Math.min(60,(trackInfo.durationMs()+999)/1000)));
+        int safeStart=(int)Math.max(0,Math.min(position,trackInfo.durationMs()-Math.min(trackInfo.durationMs(),safeSeconds*1000L)));
+        // Save the new editing copy before replacing the old one.
+        int nextCategory=state==null?0:Math.max(0,Math.min(2,state.type()));boolean nextCompact=state==null?compact.isChecked():state.compact();
+        boolean nextBalance=state==null?balance.isChecked():state.balance(),nextFade=state==null?fade.isChecked():state.fade();int nextGain=state==null?0:state.gainDb();
+        sessions.save(new SessionStore.State(imported.file(),imported.title(),title,trackInfo.index(),safeStart,safeSeconds,nextCategory,nextCompact,nextBalance,nextFade,nextGain),true);
+        cancelAnalysis();stopPlayback(null);invalidateCache();source=imported.file();sourceTitle=imported.title();tracks=imported.tracks();activeTrack=trackInfo.index();durationMs=trackInfo.durationMs();category=nextCategory;
+        updating=true;sourceLabel.setText(t(R.string.source,sourceTitle));name.setText(title);
+        String[] labels=new String[tracks.size()];for(int i=0;i<labels.length;i++)labels[i]=t(R.string.audio_track_label,i+1,clock(tracks.get(i).durationMs())+(tracks.get(i).language().isBlank()||tracks.get(i).language().equals("und")?"":" · "+tracks.get(i).language()));
+        setOptions(track,labels);track.setSelection(selection);compact.setChecked(nextCompact);balance.setChecked(nextBalance);fade.setChecked(nextFade);gain.setProgress(nextGain+12);
+        selectionTouched=state!=null;applyRange(safeStart,safeSeconds*1000L,false);updating=false;
+        if(previous!=null&&!previous.equals(source))previous.delete();if(state==null)setLinksOpen(false);
     }
     private void clearSession(){
-        new AlertDialog.Builder(this).setTitle("Clear imported file?").setMessage("Remove the saved editing session. Installed ringtones are not affected.")
-                .setPositiveButton("Clear",(d,w)->{
-                    stopPreview(null);try{
-                        sessions.clear();source=null;tracks=java.util.Collections.emptyList();durationMs=0;sourceLabel.setText("No file selected");
-                        segmentLabel.setText("Select a file to choose a segment.");setOptions(track,new String[]{"No audio track"});name.setText("My ringtone");refreshControls();message("Editing session cleared.");
-                    }catch(IOException e){message(e.getMessage());}
-                }).setNegativeButton("Cancel",null).show();
+        new AlertDialog.Builder(this).setTitle(R.string.clear_title).setMessage(R.string.clear_body)
+                .setPositiveButton(R.string.discard,(d,w)->{
+                    stopPlayback(null);cancelAnalysis();invalidateCache();
+                    try{sessions.clear();source=null;tracks=java.util.Collections.emptyList();durationMs=0;showPage(Page.HOME);message(t(R.string.clear_success));}
+                    catch(IOException e){problem(e.getMessage(),R.string.error_storage);}
+                }).setNegativeButton(R.string.cancel,null).show();
     }
-
     private void chooseFile(){
-        waitingLink=false;stopPreview(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
+        waitingLink=false;stopPlayback(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});
-        try{startActivityForResult(i,PICK);}catch(Exception e){message("No file picker is available.");}
+        try{startActivityForResult(i,PICK);}catch(Exception e){problem(e.getMessage(),R.string.error_picker);}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -390,193 +501,272 @@ public final class MainActivity extends Activity {
         if(request==WRITE_SETTINGS&&pendingPermission!=null){permissionReturned=true;maybeResumePermission();}
     }
     private String extractLink(String value){
-        Matcher m=Pattern.compile("https?://[^\\s<>\\\"]+",Pattern.CASE_INSENSITIVE).matcher(value);
-        return m.find()?m.group():"";
+        Matcher matcher=Pattern.compile("https?://[^\\s<>\\\"]+",Pattern.CASE_INSENSITIVE).matcher(value);return matcher.find()?matcher.group():"";
     }
     private void consumeIntent(Intent i){
         if(i==null||!Intent.ACTION_SEND.equals(i.getAction()))return;
         try{
-            Uri uri;
-            if(android.os.Build.VERSION.SDK_INT>=33)uri=i.getParcelableExtra(Intent.EXTRA_STREAM,Uri.class);
+            Uri uri;if(android.os.Build.VERSION.SDK_INT>=33)uri=i.getParcelableExtra(Intent.EXTRA_STREAM,Uri.class);
             else {android.os.Parcelable p=i.getParcelableExtra(Intent.EXTRA_STREAM);uri=p instanceof Uri?(Uri)p:null;}
-            if(uri!=null){
-                if(!MediaImport.validContentUri(uri))message("Unsupported shared file URI.");
-                else queueShare(new Share(uri,null));
-            }else{
-                CharSequence shared=i.getCharSequenceExtra(Intent.EXTRA_TEXT);
-                String value=shared==null?"":extractLink(shared.toString());
-                if(!value.isEmpty())queueShare(new Share(null,value));else message("No supported link or media file in the share.");
-            }
-        }catch(RuntimeException malformed){message("Invalid shared media or link.");}
-        finally{i.setAction(Intent.ACTION_MAIN);}
+            if(uri!=null){if(!MediaImport.validContentUri(uri))message(t(R.string.shared_invalid));else queueShare(new Share(uri,null));}
+            else {CharSequence shared=i.getCharSequenceExtra(Intent.EXTRA_TEXT);String value=shared==null?"":extractLink(shared.toString());if(!value.isEmpty())queueShare(new Share(null,value));else message(t(R.string.shared_invalid));}
+        }catch(RuntimeException e){problem(e.getMessage(),R.string.shared_invalid);}finally{i.setAction(Intent.ACTION_MAIN);}
     }
     private void queueShare(Share share){
-        if(shares.size()>=4){Toast.makeText(this,"Import queue full. Share again after the current operation.",Toast.LENGTH_LONG).show();return;}
-        shares.addLast(share);
-        if(busy||waitingLink||pendingPermission!=null){Toast.makeText(this,"Shared item queued.",Toast.LENGTH_SHORT).show();}else drainShares();
+        if(shares.size()>=4){Toast.makeText(this,t(R.string.shared_full),Toast.LENGTH_LONG).show();return;}
+        shares.addLast(share);if(busy||waitingLink||pendingPermission!=null)Toast.makeText(this,t(R.string.shared_queue),Toast.LENGTH_SHORT).show();else drainShares();
     }
     private void drainShares(){
         if(busy||destroyed||!foreground||waitingLink||pendingPermission!=null||shares.isEmpty())return;
-        Share s=shares.removeFirst();
-        if(s.uri()!=null)importUri(s.uri());
-        else {waitingLink=true;setLinksOpen(true);link.setText(s.link());message("Link received. Tap Use link.");if(!shares.isEmpty())Toast.makeText(this,"More shared items are queued until you use this link.",Toast.LENGTH_LONG).show();}
+        Share s=shares.removeFirst();if(s.uri()!=null)importUri(s.uri());
+        else {waitingLink=true;showPage(Page.HOME);setLinksOpen(true);link.setText(s.link());message(t(R.string.shared_link));}
     }
     private void useLink(){
-        String value=extractLink(link.getText().toString().trim());
-        waitingLink=false;
-        if(value.isEmpty()){message("Paste a valid HTTPS link first.");return;}
-        if(MediaImport.isYouTube(value)){
-            new AlertDialog.Builder(this).setTitle("Use your own YouTube upload")
-                    .setMessage("Ring does not extract audio from YouTube streams. Save your own uploaded video to your device through YouTube or YouTube Studio, then import the saved MP4. Other original or public-domain files can be imported directly.")
-                    .setPositiveButton("Export instructions",(d,w)->openHelp()).setNegativeButton("Choose file",(d,w)->chooseFile()).setNeutralButton("Cancel",(d,w)->drainShares()).show();return;
-        }
-        if(!value.toLowerCase(Locale.ROOT).startsWith("https://")){message("Only direct HTTPS media links are supported.");return;}
-        new AlertDialog.Builder(this).setTitle("Direct media file").setMessage("Confirm that this is your own original or public-domain media. Ring stores a local editing copy.")
-                .setPositiveButton("Import",(d,w)->importMedia((f,j)->{MediaImport.fromDirectUrl(value,f,j);return "Imported audio";}))
-                .setNegativeButton("Cancel",(d,w)->drainShares()).show();
+        String value=extractLink(link.getText().toString().trim());waitingLink=false;
+        if(value.isEmpty()){message(t(R.string.valid_link));return;}
+        if(MediaImport.isYouTube(value)){showYouTubeHelp();return;}
+        if(!value.toLowerCase(Locale.ROOT).startsWith("https://")){message(t(R.string.valid_link));return;}
+        new AlertDialog.Builder(this).setTitle(R.string.direct_title).setMessage(R.string.direct_body)
+                .setPositiveButton(R.string.import_action,(d,w)->importMedia((f,j)->{MediaImport.fromDirectUrl(value,f,j);return t(R.string.unknown_title);},R.string.error_link))
+                .setNegativeButton(R.string.cancel,(d,w)->drainShares()).show();
     }
-    private void openHelp(){
-        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid")));}
-        catch(Exception e){message("Open YouTube, then Your Videos > menu > Save to device.");}
+    private void showYouTubeHelp(){
+        new AlertDialog.Builder(this).setTitle(R.string.youtube_title).setMessage(t(R.string.youtube_body)+"\n\n"+t(R.string.youtube_steps))
+                .setPositiveButton(R.string.choose_saved,(d,w)->chooseFile()).setNeutralButton(R.string.official_help,(d,w)->{
+                    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid")));}
+                    catch(Exception e){message(t(R.string.youtube_steps));}
+                }).setNegativeButton(R.string.cancel,(d,w)->drainShares()).show();
     }
-    private void importUri(Uri uri){
-        importMedia((f,j)->{String n=MediaImport.displayName(getContentResolver(),uri,j);MediaImport.fromUri(getContentResolver(),uri,f,j);return n;});
-    }
-    private void importMedia(ImportJob task){
-        stopPreview(null);JobControl job=begin("Importing media…");if(job==null)return;
+    private void importUri(Uri uri){importMedia((f,j)->{String n=MediaImport.displayName(getContentResolver(),uri,j);MediaImport.fromUri(getContentResolver(),uri,f,j);return n;},R.string.error_format);}
+    private void importMedia(ImportJob task,int failure){
+        stopPlayback(null);JobControl job=begin(R.string.importing);if(job==null)return;
         WORKER.execute(()->{
             File temp=null;
             try{
-                temp=sessions.create();String title=task.run(temp,job);
-                List<AudioEngine.Track> info=AudioEngine.inspect(temp,job);job.check();
+                temp=sessions.create();String title=task.run(temp,job);List<AudioEngine.Track> info=AudioEngine.inspect(temp,job);job.check();
                 Imported result=new Imported(temp,title,info);temp=null;
                 runOnUiThread(()->{
                     if(destroyed||active!=job){result.file().delete();return;}
-                    try{job.check();adopt(result,null);finish(job,"Ready. Select the portion you want.");}
-                    catch(Exception e){if(!result.file().equals(source))result.file().delete();fail(job,"Import",e);}
+                    try{job.check();adopt(result,null);showPage(Page.EDITOR);finish(job,t(R.string.ready_clip));startAnalysis();}
+                    catch(Exception e){if(!result.file().equals(source))result.file().delete();fail(job,e,failure);}
                 });
-            }catch(Exception e){fail(job,"Import",e);}finally{if(temp!=null)temp.delete();}
+            }catch(Exception e){fail(job,e,failure);}finally{if(temp!=null)temp.delete();}
         });
     }
 
-    private void stopPreview(String text){
-        boolean was=player!=null||previewFile!=null;
-        if(player!=null){MediaPlayer p=player;player=null;try{p.release();}catch(RuntimeException ignored){}}
-        if(focus!=null){try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}focus=null;}
-        if(previewFile!=null){previewFile.delete();previewFile=null;}
-        if(preview!=null)preview.setText("Preview");if(was&&text!=null)message(text);
-    }
-    private void previewClip(){if(player!=null){stopPreview("Preview stopped.");return;}makeClip(false);}
     private PermissionFlow.Selection currentSelection(){
-        AudioEngine.Track t=selectedTrack();
-        if(source==null||t==null)return null;
-        return new PermissionFlow.Selection(source.getName(),t.index(),clipStart(),clipStart()+clipLength(),
-                selectedType(),name.getText().toString().trim(),compact.isChecked());
+        AudioEngine.Track selected=selectedTrack();if(source==null||selected==null)return null;
+        return new PermissionFlow.Selection(source.getName(),selected.index(),clipStart(),clipStart()+clipLength(),selectedType(),name.getText().toString().trim(),compact.isChecked(),balance.isChecked(),fade.isChecked(),gain.getProgress()-12);
     }
     private void requestPermission(PermissionFlow.Request request){
         if(busy||pendingPermission!=null||destroyed)return;
         if(Settings.System.canWrite(this)){completeRequest(request);return;}
-        new AlertDialog.Builder(this).setTitle("Allow Ring to change your "+soundName(request.type()))
-                .setMessage("Android requires permission to change your default sound. On the next screen, turn on Allow modifying system settings for Ring, then go back. Ring will finish the action automatically. You can still preview clips without this permission.")
-                .setPositiveButton("Continue",(d,w)->{
-                    if(busy||destroyed||pendingPermission!=null)return;
-                    stopPreview(null);
-                    if(!request.restore()&&!request.selection().equals(currentSelection())){message("Your clip changed. Tap Set again.");return;}
-                    try{sessions.save(currentState(),true);}catch(IOException e){message("Could not save your clip. Try again.");return;}
-                    pendingPermission=request;permissionReturned=false;permissionPaused=false;refreshControls();
-                    message("Allow system settings access, then return to Ring.");
+        LinearLayout guide=column();guide.setPadding(dp(22),dp(10),dp(22),dp(8));
+        add(guide,text(t(R.string.permission_body),16,TEXT,false),0);
+        LinearLayout example=group(guide);add(example,text(t(R.string.permission_example),14,MUTED,true),0);
+        TextView exampleToggle=text(t(R.string.permission_switch),18,PURPLE,true);exampleToggle.setBackground(rounded(BG,10));exampleToggle.setPadding(dp(12),dp(12),dp(12),dp(12));add(example,exampleToggle,7);
+        ScrollView permissionScroll=new ScrollView(this);permissionScroll.addView(guide);
+        new AlertDialog.Builder(this).setTitle(R.string.permission_title).setView(permissionScroll)
+                .setPositiveButton(R.string.open_settings,(d,w)->{
+                    if(busy||destroyed||pendingPermission!=null)return;stopPlayback(null);
+                    if(request.selection()!=null&&!request.selection().equals(currentSelection())){message(t(R.string.permission_changed));return;}
+                    try{sessions.save(currentState(),true);}catch(IOException e){problem(e.getMessage(),R.string.error_storage);return;}
+                    pendingPermission=request;permissionReturned=false;permissionPaused=false;refreshControls();message(t(R.string.permission_wait));
                     try{startActivityForResult(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName())),WRITE_SETTINGS);}
-                    catch(Exception e){pendingPermission=null;refreshControls();message("Open Android Settings > Special app access > Modify system settings, allow Ring, then try again.");}
-                }).setNegativeButton("Not now",(d,w)->message("No sound changed. You can still preview your clip.")).show();
+                    catch(Exception e){pendingPermission=null;refreshControls();message(t(R.string.permission_fallback));}
+                }).setNegativeButton(R.string.not_now,(d,w)->message(t(R.string.permission_denied))).show();
     }
     private void maybeResumePermission(){
-        if(destroyed)return;
-        PermissionFlow.Decision decision=PermissionFlow.decide(pendingPermission,permissionReturned,foreground,busy,Settings.System.canWrite(this),currentSelection());
+        if(destroyed)return;PermissionFlow.Decision decision=PermissionFlow.decide(pendingPermission,permissionReturned,foreground,busy,Settings.System.canWrite(this),currentSelection());
         if(decision==PermissionFlow.Decision.WAIT)return;
         PermissionFlow.Request request=pendingPermission;pendingPermission=null;permissionReturned=false;permissionPaused=false;refreshControls();
-        if(decision==PermissionFlow.Decision.DENIED){message("Permission was not granted. No sound changed. Preview is still available.");drainShares();}
-        else if(decision==PermissionFlow.Decision.CHANGED){message("Your clip changed while away. Review it and tap Set.");drainShares();}
+        if(decision==PermissionFlow.Decision.DENIED){message(t(R.string.permission_denied));drainShares();}
+        else if(decision==PermissionFlow.Decision.CHANGED){message(t(R.string.permission_changed));drainShares();}
         else completeRequest(request);
     }
     private void completeRequest(PermissionFlow.Request request){
-        if(request.restore())performRestore(request.type());else makeClip(true);
+        if(request.restore())performRestore(request.type());else if(request.toneKey()!=null)reuseTone(request.toneKey(),request.type());else makeClip(true);
     }
-    private void installTone(){
-        PermissionFlow.Selection selection=currentSelection();
-        if(selection!=null)requestPermission(new PermissionFlow.Request(false,selection.type(),selection));
+    private void installTone(){selectionTouched=true;PermissionFlow.Selection s=currentSelection();if(s!=null)requestPermission(new PermissionFlow.Request(false,s.type(),s));}
+    private void previewClip(){
+        selectionTouched=true;if(playback==Playback.CLIP){stopPlayback(t(R.string.preview_stopped));return;}makeClip(false);
     }
     private void makeClip(boolean assign){
-        AudioEngine.Track t=selectedTrack();if(busy||source==null||t==null)return;
-        stopPreview(null);saveSession(false);
-        File input=source;long from=clipStart(),to=from+clipLength();int selected=selectedType();String title=name.getText().toString().trim();boolean smaller=compact.isChecked();
-        JobControl job=begin(assign?"Creating and installing sound…":"Preparing preview…");if(job==null)return;
+        PermissionFlow.Selection s=currentSelection();if(busy||source==null||s==null)return;
+        stopPlayback(null);saveSession(false);
+        File input=source;File reuse=s.equals(cachedSelection)&&cachedClip!=null&&cachedClip.isFile()?cachedClip:null;
+        JobControl job=begin(assign?R.string.creating_sound:R.string.preparing_preview);if(job==null)return;
         WORKER.execute(()->{
             File temp=null;
             try{
-                temp=File.createTempFile("clip-",".wav",getCacheDir());
-                AudioEngine.convert(input,temp,t.index(),from,to,smaller,job);
+                File rendered=reuse;
+                if(rendered==null){temp=File.createTempFile("clip-",".wav",getCacheDir());rendered=temp;AudioEngine.convert(input,rendered,s.track(),s.startMs(),s.endMs(),s.compact(),job);
+                    WavEffects.apply(rendered,new WavEffects.Settings(s.balance(),s.fade(),s.gainDb()),job);}
+                job.check();
                 if(assign){
-                    ToneStore.install(getApplicationContext(),temp,title,selected,job);
-                    runOnUiThread(()->finish(job,"Default "+soundName(selected)+" set. You can restore the previous sound above."));
+                    Uri uri=ToneStore.install(getApplicationContext(),rendered,s.title(),s.type(),job);String savedTitle=ToneStore.title(getApplicationContext(),uri);
+                    runOnUiThread(()->{if(destroyed||active!=job)return;showSuccess(uri,s.type(),savedTitle);finish(job,"");});
                 }else{
-                    File rendered=temp;temp=null;runOnUiThread(()->{
-                        if(destroyed||active!=job){rendered.delete();return;}
+                    File f=rendered;temp=null;runOnUiThread(()->{
+                        if(destroyed||active!=job){if(!f.equals(reuse))f.delete();return;}
                         try{
-                            job.check();if(!foreground){rendered.delete();finish(job,"Preview canceled in the background.");return;}
-                            finish(job,"Preparing playback…");play(rendered);
-                        }catch(Exception e){rendered.delete();fail(job,"Preview",e);}
+                            job.check();if(!foreground){if(!f.equals(reuse))f.delete();finish(job,t(R.string.preview_background));return;}
+                            if(!f.equals(reuse)){invalidateCache();cachedClip=f;cachedSelection=s;}
+                            finish(job,t(R.string.prepare_playback));startPlayback(Playback.CLIP,f,null,null,s.type());
+                        }catch(Exception e){if(!f.equals(reuse))f.delete();fail(job,e,R.string.error_play);}
                     });
                 }
-            }catch(Exception e){fail(job,assign?"Install":"Preview",e);}finally{if(temp!=null)temp.delete();}
+            }catch(Exception e){fail(job,e,assign?R.string.error_general:R.string.error_play);}
+            finally{if(temp!=null)temp.delete();}
         });
     }
-    private void play(File rendered){
-        try{
-            previewFile=rendered;MediaPlayer p=new MediaPlayer();player=p;
-            AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
-            p.setAudioAttributes(attributes);p.setDataSource(rendered.getAbsolutePath());preview.setText("Cancel preview");
-            p.setOnPreparedListener(ready->{
-                if(player!=ready||!foreground){if(player==ready)stopPreview("Preview canceled.");return;}
-                try{
-                    focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes)
-                            .setOnAudioFocusChangeListener(change->{if(change<0)runOnUiThread(()->{if(player==ready)stopPreview("Preview stopped by audio focus change.");});}).build();
-                    if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){stopPreview("Audio focus unavailable.");return;}
-                    ready.start();preview.setText("Stop preview");message("Playing selected clip.");
-                }catch(RuntimeException e){stopPreview("Could not play this clip.");}
-            });
-            p.setOnCompletionListener(ready->{if(player==ready)stopPreview("Preview finished.");});
-            p.setOnErrorListener((ready,w,x)->{if(player==ready)stopPreview("Could not play this clip.");return true;});
-            p.prepareAsync();
-        }catch(Exception e){stopPreview(null);message("Playback failed: "+e.getMessage());}
-    }
-    private void restoreTone(){
-        int selected=selectedType();if(!ToneStore.hasPrevious(this,selected))return;
-        requestPermission(new PermissionFlow.Request(true,selected,null));
+    private void showSuccess(Uri uri,int type,String title){
+        successUri=uri;successType=type;successTitle=title;successBody.setText(t(R.string.success_body,title,soundName(type)));showPage(Page.SUCCESS);
     }
     private void performRestore(int selected){
-        stopPreview(null);JobControl job=begin("Restoring previous "+soundName(selected)+"…");if(job==null)return;
-        WORKER.execute(()->{try{ToneStore.restore(getApplicationContext(),selected,job);runOnUiThread(()->finish(job,"Previous "+soundName(selected)+" restored."));}catch(Exception e){fail(job,"Restore",e);}});
+        stopPlayback(null);JobControl job=begin(R.string.undoing);if(job==null)return;
+        WORKER.execute(()->{try{
+            ToneStore.restore(getApplicationContext(),selected,job);runOnUiThread(()->{if(destroyed||active!=job)return;if(page==Page.SUCCESS)showPage(Page.HOME);finish(job,t(R.string.undo_done));});
+        }catch(Exception e){fail(job,e,R.string.error_restore);}});
+    }
+
+    private void toggleOriginal(){
+        selectionTouched=true;if(playback==Playback.ORIGINAL){stopPlayback(t(R.string.preview_stopped));return;}
+        if(source!=null)startPlayback(Playback.ORIGINAL,source,null,null,selectedType());
+    }
+    private void usePlaybackPosition(){
+        if(playback!=Playback.ORIGINAL||!prepared||player==null)return;
+        try{int pos=player.getCurrentPosition();selectionTouched=true;applyRange(pos,clipLength(),true);stopPlayback(t(R.string.quick_ready));}catch(RuntimeException e){problem(e.getMessage(),R.string.error_play);}
+    }
+    private void toggleTest(){
+        if(playback==Playback.TEST){stopPlayback(t(R.string.preview_stopped));return;}
+        if(successUri==null)return;
+        // Test the confirmed installed sound through its actual audio category, without changing volume.
+        Uri actual=RingtoneManager.getActualDefaultRingtoneUri(this,successType);
+        if(!ToneStore.same(this,actual,successUri)){message(t(R.string.error_restore));return;}
+        startPlayback(Playback.TEST,null,successUri,null,successType);
+    }
+    private void startPlayback(Playback mode,File file,Uri uri,String key,int category){
+        stopPlayback(null);playback=mode;playingKey=key;prepared=false;
+        try{
+            MediaPlayer p=new MediaPlayer();player=p;
+            int usage=mode!=Playback.TEST?AudioAttributes.USAGE_MEDIA:category==RingtoneManager.TYPE_NOTIFICATION?AudioAttributes.USAGE_NOTIFICATION:category==RingtoneManager.TYPE_ALARM?AudioAttributes.USAGE_ALARM:AudioAttributes.USAGE_NOTIFICATION_RINGTONE;
+            AudioAttributes attrs=new AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+            p.setAudioAttributes(attrs);if(file!=null)p.setDataSource(file.getAbsolutePath());else p.setDataSource(this,uri);
+            if(mode==Playback.CLIP)preview.setText(R.string.cancel_preview);
+            p.setOnPreparedListener(ready->{
+                if(player!=ready||!foreground){if(player==ready)stopPlayback(t(R.string.preview_background));return;}
+                try{
+                    focus=new AudioFocusRequest.Builder(mode==Playback.TEST?AudioManager.AUDIOFOCUS_GAIN_TRANSIENT:AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs)
+                            .setOnAudioFocusChangeListener(change->{if(change<0)ui.post(()->{if(player==ready)stopPlayback(t(R.string.preview_stopped));});}).build();
+                    if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){stopPlayback(t(R.string.error_audio_focus));return;}
+                    if(mode==Playback.ORIGINAL){
+                        int wanted=track.getSelectedItemPosition(),seen=0;MediaPlayer.TrackInfo[] info=ready.getTrackInfo();
+                        for(int i=0;i<info.length;i++)if(info[i].getTrackType()==MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO){if(seen++==wanted){ready.selectTrack(i);break;}}
+                        ready.seekTo((int)Math.min(clipStart(),ready.getDuration()));
+                    }
+                    prepared=true;ready.start();
+                    if(mode==Playback.CLIP)preview.setText(R.string.stop_preview);
+                    message(t(mode==Playback.ORIGINAL?R.string.playing_original:mode==Playback.TEST?R.string.test_playing:R.string.playing));refreshControls();
+                    if(mode==Playback.ORIGINAL||mode==Playback.CLIP)tickPlayback(ready,mode);
+                    if(mode==Playback.TEST){testTimeout=()->{if(player==ready)stopPlayback(t(R.string.preview_finished));};ui.postDelayed(testTimeout,10_000);}
+                }catch(RuntimeException e){stopPlayback(null);problem(e.getMessage(),R.string.error_play);}
+            });
+            p.setOnCompletionListener(ready->{if(player==ready)stopPlayback(t(R.string.preview_finished));});
+            p.setOnErrorListener((ready,w,x)->{if(player==ready){stopPlayback(null);problem(t(R.string.playback_error_details),R.string.error_play);}return true;});
+            p.prepareAsync();message(t(R.string.prepare_playback));refreshControls();
+        }catch(Exception e){stopPlayback(null);problem(e.getMessage(),R.string.error_play);}
+    }
+    private void tickPlayback(MediaPlayer p,Playback mode){
+        playTick=()->{
+            if(player!=p||destroyed||!prepared)return;
+            try{long pos=p.getCurrentPosition();long absolute=mode==Playback.CLIP?clipStart()+pos:pos;waveform.setPlayhead(absolute);sourceTime.setText(t(R.string.source_time,clock(absolute),clock(durationMs)));ui.postDelayed(playTick,250);}
+            catch(RuntimeException ignored){}
+        };ui.post(playTick);
+    }
+    private void stopPlayback(String info){
+        boolean was=player!=null;MediaPlayer p=player;player=null;prepared=false;playback=Playback.NONE;playingKey=null;
+        if(playTick!=null)ui.removeCallbacks(playTick);playTick=null;if(testTimeout!=null)ui.removeCallbacks(testTimeout);testTimeout=null;
+        if(p!=null)try{p.release();}catch(RuntimeException ignored){}
+        if(focus!=null){try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}focus=null;}
+        if(preview!=null)preview.setText(R.string.preview);if(waveform!=null)waveform.setPlayhead(-1);
+        if(was&&info!=null)message(info);if(!destroyed)refreshControls();
+    }
+
+    private record LibraryRow(Button play,String key,Button delete,boolean protectedSound){}
+    private final ArrayList<LibraryRow> libraryRows=new ArrayList<>();
+    private void openLibrary(){showPage(Page.LIBRARY);loadLibrary();}
+    private void loadLibrary(){
+        stopPlayback(null);JobControl job=begin(R.string.library_loading);if(job==null)return;
+        WORKER.execute(()->{try{
+            List<ToneStore.SavedTone> tones=ToneStore.list(getApplicationContext(),job);job.check();
+            runOnUiThread(()->{if(destroyed||active!=job)return;renderLibrary(tones);finish(job,"");});
+        }catch(Exception e){fail(job,e,R.string.error_general);}});
+    }
+    private Button libraryButton(int label,Runnable action){Button b=button(label,false,action);libraryControls.add(b);return b;}
+    private void renderLibrary(List<ToneStore.SavedTone> tones){
+        controls.removeAll(libraryControls);libraryControls.clear();libraryRows.clear();libraryItems.removeAllViews();
+        libraryHeading.setText(tones.isEmpty()?t(R.string.library_empty):t(R.string.library_count,tones.size()));
+        for(ToneStore.SavedTone tone:tones){
+            LinearLayout row=group(libraryItems);add(row,text(tone.title(),19,TEXT,true),0);add(row,text(soundName(tone.type())+(tone.current()?" · "+t(R.string.current_default):""),14,MUTED,false),3);
+            Button play=libraryButton(R.string.preview,()->{
+                if(playback==Playback.LIBRARY&&tone.key().equals(playingKey))stopPlayback(t(R.string.preview_stopped));
+                else startPlayback(Playback.LIBRARY,null,tone.uri(),tone.key(),tone.type());
+            });
+            Button use=libraryButton(R.string.reuse,()->chooseReuse(tone));rowButtons(row,play,use);
+            Button rename=libraryButton(R.string.rename,()->renameTone(tone));Button delete=libraryButton(R.string.delete,()->deleteTone(tone));rowButtons(row,rename,delete);
+            if(tone.protectedSound())help(row,R.string.protected_sound);libraryRows.add(new LibraryRow(play,tone.key(),delete,tone.protectedSound()));
+        }
+        refreshControls();
+    }
+    private void updateLibraryPlayback(){
+        for(LibraryRow row:libraryRows){row.play.setText(playback==Playback.LIBRARY&&row.key.equals(playingKey)?R.string.stop_preview:R.string.preview);row.delete.setEnabled(!busy&&pendingPermission==null&&!row.protectedSound);}
+    }
+    private void chooseReuse(ToneStore.SavedTone tone){
+        String[] options={t(R.string.calls),t(R.string.notifications),t(R.string.alarms)};
+        new AlertDialog.Builder(this).setTitle(R.string.reuse_title).setItems(options,(d,which)->requestPermission(new PermissionFlow.Request(false,categories[which],null,tone.key()))).setNegativeButton(R.string.cancel,null).show();
+    }
+    private void reuseTone(String key,int category){
+        stopPlayback(null);JobControl job=begin(R.string.reuse_loading);if(job==null)return;
+        WORKER.execute(()->{try{Uri uri=ToneStore.reuse(getApplicationContext(),key,category,job);String title=ToneStore.title(getApplicationContext(),uri);
+            runOnUiThread(()->{if(destroyed||active!=job)return;showSuccess(uri,category,title);finish(job,"");});
+        }catch(Exception e){fail(job,e,R.string.error_saved);}});
+    }
+    private void renameTone(ToneStore.SavedTone tone){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setText(tone.title());input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.rename_title).setMessage(R.string.rename_help).setView(input).setPositiveButton(R.string.rename,null).setNegativeButton(R.string.cancel,null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String name=input.getText().toString().trim();if(name.isEmpty()){input.setError(t(R.string.rename_empty));return;}dialog.dismiss();stopPlayback(null);
+            JobControl job=begin(R.string.working);if(job==null)return;
+            WORKER.execute(()->{try{ToneStore.rename(getApplicationContext(),tone.key(),name,job);List<ToneStore.SavedTone> tones=ToneStore.list(getApplicationContext(),job);
+                runOnUiThread(()->{if(destroyed||active!=job)return;renderLibrary(tones);finish(job,t(R.string.rename_done));});
+            }catch(Exception e){fail(job,e,R.string.error_general);}});
+        }));dialog.show();
+    }
+    private void deleteTone(ToneStore.SavedTone tone){
+        new AlertDialog.Builder(this).setTitle(R.string.delete_title).setMessage(tone.title()+"\n\n"+t(R.string.delete_body)).setNegativeButton(R.string.cancel,null)
+                .setPositiveButton(R.string.delete,(d,w)->{
+                    stopPlayback(null);JobControl job=begin(R.string.working);if(job==null)return;
+                    WORKER.execute(()->{try{ToneStore.delete(getApplicationContext(),tone.key(),job);List<ToneStore.SavedTone> tones=ToneStore.list(getApplicationContext(),job);
+                        runOnUiThread(()->{if(destroyed||active!=job)return;renderLibrary(tones);finish(job,t(R.string.delete_done));});
+                    }catch(Exception e){fail(job,e,R.string.error_delete);}});
+                }).show();
     }
     private void removeTones(){
-        new AlertDialog.Builder(this).setTitle("Remove unused Ring tones?")
-                .setMessage("This deletes Ring-created tones that are not a system default or saved undo sound. A manually assigned contact, alarm or notification might still use one of these files.")
-                .setPositiveButton("Remove",(d,w)->{
-                    JobControl job=begin("Removing unused tones…");if(job==null)return;
-                    WORKER.execute(()->{try{int count=ToneStore.removeUnused(getApplicationContext(),job);runOnUiThread(()->finish(job,count+" unused tone(s) removed."));}catch(Exception e){fail(job,"Cleanup",e);}});
-                }).setNegativeButton("Cancel",null).show();
+        new AlertDialog.Builder(this).setTitle(R.string.remove_unused).setMessage(R.string.remove_warning).setPositiveButton(R.string.remove,(d,w)->{
+            JobControl job=begin(R.string.working);if(job==null)return;
+            WORKER.execute(()->{try{int count=ToneStore.removeUnused(getApplicationContext(),job);runOnUiThread(()->finish(job,t(R.string.removed_count,count)));}catch(Exception e){fail(job,e,R.string.error_general);}});
+        }).setNegativeButton(R.string.cancel,null).show();
     }
-    @Override protected void onStart(){super.onStart();}
+    private void openSoundSettings(){try{startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){problem(e.getMessage(),R.string.error_permission);}}
     @Override protected void onResume(){
-        super.onResume();foreground=true;
-        if(pendingPermission!=null&&permissionPaused)permissionReturned=true;
+        super.onResume();foreground=true;if(pendingPermission!=null&&permissionPaused)permissionReturned=true;
         ui.post(()->{maybeResumePermission();drainShares();});
     }
-    @Override protected void onPause(){
-        foreground=false;if(pendingPermission!=null)permissionPaused=true;super.onPause();
-    }
-    @Override protected void onStop(){foreground=false;stopPreview("Preview stopped.");saveSession(false);super.onStop();}
+    @Override protected void onPause(){foreground=false;if(pendingPermission!=null)permissionPaused=true;super.onPause();}
+    @Override protected void onStop(){stopPlayback(null);saveSession(false);super.onStop();}
     @Override protected void onDestroy(){
-        destroyed=true;stopPreview(null);if(active!=null)active.cancel("Activity closed.");
-        if(timeout!=null)ui.removeCallbacks(timeout);shares.clear();super.onDestroy();
+        destroyed=true;cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
+        if(!busy)invalidateCache();if(timeout!=null)ui.removeCallbacks(timeout);shares.clear();super.onDestroy();
     }
 }

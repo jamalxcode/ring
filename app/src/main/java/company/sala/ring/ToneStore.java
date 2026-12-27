@@ -4,6 +4,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Environment;
@@ -14,6 +15,9 @@ import java.security.MessageDigest;
 import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Comparator;
 
 final class ToneStore {
     private static final String PENDING="pending_uri", PENDING_PREV="pending_previous",
@@ -84,6 +88,76 @@ final class ToneStore {
         return result;
     }
 
+    record SavedTone(String key,Uri uri,String title,int type,boolean current,boolean protectedSound){}
+    private static int typeFromKey(String key)throws IOException {
+        if(key==null||!key.matches("tone_(1|2|4)_[0-9a-f]{64}"))throw new IOException("Sound not found.");
+        return Integer.parseInt(key.split("_")[1]);
+    }
+    private static Uri owned(Context c,String key)throws IOException{
+        typeFromKey(key);Uri uri=decode(prefs(c).getString(key,""));
+        if(!readable(c,uri))throw new IOException("This saved sound is no longer available.");
+        return uri;
+    }
+    static String title(Context c,Uri uri){
+        String alias=prefs(c).getString("label_"+uri,"");
+        if(!alias.isBlank())return alias;
+        try(Cursor row=c.getContentResolver().query(uri,new String[]{MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.DISPLAY_NAME},null,null,null)){
+            if(row!=null&&row.moveToFirst()){
+                String name=row.getString(0);if(name==null||name.isBlank())name=row.getString(1);
+                if(name!=null&&!name.isBlank())return name;
+            }
+        }catch(RuntimeException ignored){}
+        return "Ring";
+    }
+    static synchronized List<SavedTone> list(Context c,JobControl job)throws IOException{
+        recover(c);SharedPreferences p=prefs(c);Set<Uri> protectedSet=protectedUris(c,p);
+        ArrayList<SavedTone> out=new ArrayList<>();
+        Uri[] current=new Uri[TYPES.length];for(int i=0;i<TYPES.length;i++)current[i]=RingtoneManager.getActualDefaultRingtoneUri(c,TYPES[i]);
+        for(Map.Entry<String,?> entry:p.getAll().entrySet()){
+            job.check();String key=entry.getKey();
+            if(!key.matches("tone_(1|2|4)_[0-9a-f]{64}")||!(entry.getValue() instanceof String))continue;
+            Uri uri=decode((String)entry.getValue());if(!readable(c,uri))continue;
+            boolean active=false;for(Uri cur:current)if(same(c,cur,uri)){active=true;break;}
+            boolean protectedSound=protectedSet.stream().anyMatch(x->same(c,x,uri));
+            out.add(new SavedTone(key,uri,title(c,uri),typeFromKey(key),active,protectedSound));
+        }
+        out.sort(Comparator.comparing(SavedTone::current).reversed().thenComparing(SavedTone::title,String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+    private static String cleanTitle(String title){
+        String cleaned=title.replaceAll("[^\\p{L}\\p{N} ._-]","_").trim().replaceFirst("^\\.+","");
+        if(cleaned.trim().isEmpty())cleaned="Ring";
+        return cleaned.length()>60?cleaned.substring(0,60):cleaned;
+    }
+    static synchronized void rename(Context c,String key,String name,JobControl job)throws Exception {
+        recover(c);Uri uri=owned(c,key);String cleaned=cleanTitle(name);
+        // MediaStore title is derived from file metadata on some devices. Keep a reliable
+        // library label without renaming the public file or breaking existing assignments.
+        job.beginCommit();commit(prefs(c).edit().putString("label_"+uri,cleaned));
+    }
+    static synchronized void delete(Context c,String key,JobControl job)throws Exception{
+        recover(c);Uri uri=owned(c,key);SharedPreferences p=prefs(c);
+        if(protectedUris(c,p).stream().anyMatch(x->same(c,x,uri)))throw new IOException("This sound is currently used or saved for undo. Change it in Android sound settings first.");
+        job.beginCommit();
+        if(c.getContentResolver().delete(uri,null,null)!=1)throw new IOException("Could not delete sound.");
+        SharedPreferences.Editor e=p.edit().remove("label_"+uri);for(Map.Entry<String,?> entry:p.getAll().entrySet())
+            if(entry.getKey().startsWith("tone_")&&entry.getValue() instanceof String&&same(c,decode((String)entry.getValue()),uri))e.remove(entry.getKey());
+        commit(e);
+    }
+    static synchronized Uri reuse(Context c,String key,int category,JobControl job)throws Exception{
+        recover(c);Uri uri=owned(c,key);String name=title(c,uri);
+        File tmp=File.createTempFile("clip-",".wav",c.getCacheDir());
+        try{
+            try(InputStream in=c.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
+                if(in==null)throw new IOException("This saved sound is no longer available.");
+                byte[] b=new byte[65536];int n;long total=0;
+                while((n=in.read(b))!=-1){job.check();total+=n;if(total>50L*1024*1024)throw new IOException("Saved sound is too large.");out.write(b,0,n);}
+            }
+            WavEffects.inspect(tmp,job);
+            return install(c,tmp,name,category,job);
+        }finally{tmp.delete();}
+    }
+
     private static String hash(File file,JobControl job)throws Exception {
         MessageDigest d=MessageDigest.getInstance("SHA-256");
         try(InputStream in=new FileInputStream(file)){
@@ -98,9 +172,7 @@ final class ToneStore {
         if(!Settings.System.canWrite(c)) throw new SecurityException("Allow modifying system settings first.");
         recover(c);
         SharedPreferences p=prefs(c);
-        String cleaned=title.replaceAll("[^\\p{L}\\p{N} ._-]","_").trim().replaceFirst("^\\.+","");
-        if(cleaned.trim().isEmpty()) cleaned="Ring";
-        if(cleaned.length()>60)cleaned=cleaned.substring(0,60);
+        String cleaned=cleanTitle(title);
         String key="tone_"+type+"_"+hash(wav,job);
         Uri uri=decode(p.getString(key,""));
         boolean created=!readable(c,uri),inserted=false,journal=false,success=false;
@@ -189,7 +261,7 @@ final class ToneStore {
             // Do not touch active/default/undo tones. Only URIs recorded by Ring are managed.
             try{
                 if(c.getContentResolver().delete(uri,null,null)>0)removed++;
-                commit(p.edit().remove(entry.getKey()));
+                commit(p.edit().remove(entry.getKey()).remove("label_"+uri));
             }catch(SecurityException ignored){/* leave entry for manual removal */}
         }
         return removed;

@@ -8,7 +8,11 @@ import java.io.IOException;
 /** One app-private editable media session, retained across activity/process recreation. */
 final class SessionStore {
     record State(File file,String sourceTitle,String toneTitle,int track,int start,int length,
-                 int type,boolean compact) {}
+                 int type,boolean compact,boolean balance,boolean fade,int gainDb) {
+        State(File file,String sourceTitle,String toneTitle,int track,int start,int length,int type,boolean compact){
+            this(file,sourceTitle,toneTitle,track,start,length,type,compact,true,true,0);
+        }
+    }
     private final File dir;
     private final SharedPreferences prefs;
 
@@ -29,7 +33,7 @@ final class SessionStore {
         if(!file.isFile()) return null;
         return new State(file,prefs.getString("sourceTitle","Imported audio"),prefs.getString("toneTitle","My ringtone"),
                 prefs.getInt("track",-1),prefs.getInt("start",0),prefs.getInt("length",30),
-                prefs.getInt("type",0),prefs.getBoolean("compact",false));
+                prefs.getInt("type",0),prefs.getBoolean("compact",false),prefs.getBoolean("balance",true),prefs.getBoolean("fade",true),Math.max(-12,Math.min(12,prefs.getInt("gainDb",0))));
     }
 
     synchronized void save(State state,boolean durable) throws IOException {
@@ -37,7 +41,7 @@ final class SessionStore {
         SharedPreferences.Editor e=prefs.edit().putString("file",state.file().getName())
                 .putString("sourceTitle",state.sourceTitle()).putString("toneTitle",state.toneTitle())
                 .putInt("track",state.track()).putInt("start",state.start()).putInt("length",state.length())
-                .putInt("type",state.type()).putBoolean("compact",state.compact());
+                .putInt("type",state.type()).putBoolean("compact",state.compact()).putBoolean("balance",state.balance()).putBoolean("fade",state.fade()).putInt("gainDb",state.gainDb());
         if(durable) {if(!e.commit()) throw new IOException("Could not save editing session.");} else e.apply();
     }
 

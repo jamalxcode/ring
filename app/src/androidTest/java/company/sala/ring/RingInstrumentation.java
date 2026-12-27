@@ -50,11 +50,14 @@ public final class RingInstrumentation extends Instrumentation {
                 ByteBuffer decoded=ByteBuffer.wrap(Files.readAllBytes(out.toPath())).order(ByteOrder.LITTLE_ENDIAN);
                 check(decoded.getInt(24)==48000&&decoded.getInt(40)==48000*2,"AAC decoded into exact one-second mono clip");
 
+                // Clip suggestions use measured PCM, not a decorative waveform.
+                AudioAnalysis.Result analysis=AudioAnalysis.scan(src,tracks.get(0),c.getCacheDir(),new JobControl(30000));
+                check(analysis.peaks().length>0&&!analysis.sampled()&&analysis.suggestions().length==1,"Measured waveform and whole short clip suggestion");
                 SessionStore sessions=new SessionStore(c);File persisted=sessions.create();
                 Files.copy(src.toPath(),persisted.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                sessions.save(new SessionStore.State(persisted,"Test","Test",0,1000,1,0,true),true);
+                sessions.save(new SessionStore.State(persisted,"Test","Test",0,1000,1,0,true,false,true,3),true);
                 SessionStore.State recovered=new SessionStore(c).load();
-                check(recovered!=null&&recovered.start()==1000&&recovered.file().isFile(),"Session survived new store");
+                check(recovered!=null&&recovered.start()==1000&&recovered.file().isFile()&&!recovered.balance()&&recovered.fade()&&recovered.gainDb()==3,"Session and effects survived new store");
                 sessions.clear();check(sessions.load()==null&&!persisted.exists(),"Session cleared");
 
                 int type=RingtoneManager.TYPE_RINGTONE;
@@ -64,40 +67,70 @@ public final class RingInstrumentation extends Instrumentation {
                 check(ToneStore.same(c,first,RingtoneManager.getActualDefaultRingtoneUri(c,type)),"Ringtone set");
                 Uri second=ToneStore.install(c,out,"Ring duplicate",type,new JobControl(30000));
                 check(ToneStore.same(c,first,second),"Duplicate reused");
+                List<ToneStore.SavedTone> saved=ToneStore.list(c,new JobControl(30000));
+                check(saved.size()==1&&saved.get(0).current()&&saved.get(0).protectedSound(),"Installed sound visible and protected");
+                String key=saved.get(0).key();
+                ToneStore.rename(c,key,"Ring test renamed",new JobControl(30000));
+                check(ToneStore.list(c,new JobControl(30000)).get(0).title().equals("Ring test renamed"),"Rename updates library title");
+                try{ToneStore.delete(c,key,new JobControl(30000));throw new AssertionError("Current default deleted");}catch(java.io.IOException expected){}
+                int notification=RingtoneManager.TYPE_NOTIFICATION;Uri priorNotification=RingtoneManager.getActualDefaultRingtoneUri(c,notification);
+                Uri reused=ToneStore.reuse(c,key,notification,new JobControl(30000));
+                check(ToneStore.same(c,reused,RingtoneManager.getActualDefaultRingtoneUri(c,notification)),"Saved sound reused for another category");
+                ToneStore.restore(c,notification,new JobControl(30000));
+                check(ToneStore.same(c,priorNotification,RingtoneManager.getActualDefaultRingtoneUri(c,notification)),"Notification restored");
                 ToneStore.restore(c,type,new JobControl(30000));
                 check(ToneStore.same(c,before,RingtoneManager.getActualDefaultRingtoneUri(c,type)),"Previous ringtone restored");
+                ToneStore.delete(c,key,new JobControl(30000));
+                check(ToneStore.list(c,new JobControl(30000)).stream().noneMatch(t->t.key().equals(key)),"Individual deletion");
                 check(ToneStore.removeUnused(c,new JobControl(30000))>=1,"Unused managed tone removed");
 
-                // Launch the real activity with an empty session, check progressive disclosure,
-                // then relaunch with a saved clip and verify the editor is immediately usable.
+                // Verify the empty home, link import disclosure and library.
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
-                awaitText(a,"Choose an audio or video file to get started.");
+                awaitText(a,"Choose a song or video to get started.");
                 runOnMainSync(()->{
-                    check(visibleText(a,"Choose audio or video"),"Import button visible");
-                    check(!visibleText(a,"2. Choose the clip"),"Editor hidden without audio");
-                    check(!visibleText(a,"Open Android sound settings"),"Optional controls hidden");
-                    findText(a.getWindow().getDecorView(),"More options & help").performClick();
-                    check(visibleText(a,"Open Android sound settings"),"Optional controls expand");
-                    findText(a.getWindow().getDecorView(),"Hide options & help").performClick();
-                    findText(a.getWindow().getDecorView(),"Import from a link").performClick();
-                    check(visibleText(a,"Paste link"),"Link controls expand");
-                    a.finish();
+                    check(visibleText(a,"Choose a song or video"),"Import button visible");
+                    check(!visibleText(a,"Choose your favourite part"),"Editor hidden without audio");
+                    findText(a.getWindow().getDecorView(),"Paste a link").performClick();
+                    check(visibleText(a,"Continue"),"Link controls expand");
+                    findText(a.getWindow().getDecorView(),"Hide link").performClick();
+                    findText(a.getWindow().getDecorView(),"My Ringtones").performClick();
                 });
-                waitForIdleSync();
-                File restoredSource=sessions.create();
-                Files.copy(src.toPath(),restoredSource.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                sessions.save(new SessionStore.State(restoredSource,"Test.wav","Test",0,1000,1,0,false),true);
+                awaitText(a,"No saved ringtones yet. Create one to see it here.");
+                runOnMainSync(a::finish);waitForIdleSync();
+
+                File restoredSource=sessions.create();Files.copy(src.toPath(),restoredSource.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                sessions.save(new SessionStore.State(restoredSource,"Test.wav","Test",0,1000,1,0,false,false,false,0),true);
                 Activity restored=startActivitySync(launch);waitForIdleSync();
-                awaitText(restored,"Last clip restored. Preview it or set your sound.");
+                awaitText(restored,"Your last clip is ready.");
                 runOnMainSync(()->{
-                    check(visibleText(restored,"2. Choose the clip"),"Restored editor visible");
+                    check(visibleText(restored,"Choose your favourite part"),"Restored editor visible");
                     check(visibleText(restored,"Preview"),"Preview visible");
                     check(visibleText(restored,"Set ringtone"),"Set action visible");
-                    check(!visibleText(restored,"Sound name"),"Optional editing controls hidden");
+                    check(!visibleText(restored,"Sound name"),"Advanced controls hidden");
+                    findText(restored.getWindow().getDecorView(),"More options").performClick();
+                    check(visibleText(restored,"Sound name")&&visibleText(restored,"Gentle fade at the start and end"),"Advanced audio controls");
+                    findText(restored.getWindow().getDecorView(),"Hide options").performClick();
+                    WaveformView wave=findWave(restored.getWindow().getDecorView());check(wave!=null,"Interactive waveform found");
+                    Bundle progress=new Bundle();progress.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,2f);
+                    check(wave.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),progress),"Accessible waveform adjustment");
+                    findText(restored.getWindow().getDecorView(),"Notifications").performClick();check(visibleText(restored,"Set notification"),"Category selection updates primary action");
+                    findText(restored.getWindow().getDecorView(),"Calls").performClick();
+                    findText(restored.getWindow().getDecorView(),"Set ringtone").performClick();
+                });
+                awaitText(restored,"Your sound is ready!");
+                runOnMainSync(()->{
+                    check(visibleText(restored,"Test sound")&&visibleText(restored,"Undo change"),"Success screen has test and undo");
+                    findText(restored.getWindow().getDecorView(),"Undo change").performClick();
+                });
+                awaitText(restored,"Your previous sound has been restored.");
+                runOnMainSync(()->findText(restored.getWindow().getDecorView(),"My Ringtones").performClick());
+                awaitText(restored,"Saved sounds: 1");
+                runOnMainSync(()->{
+                    check(visibleText(restored,"Use again")&&visibleText(restored,"Rename")&&visibleText(restored,"Delete"),"Library actions visible");
                     restored.finish();
                 });
-                waitForIdleSync();sessions.clear();
+                waitForIdleSync();sessions.clear();ToneStore.removeUnused(c,new JobControl(30000));
             }finally{src.delete();out.delete();encoded.delete();}
             results.putString("RING_TESTS","PASS");
             finish(Activity.RESULT_OK,results);
@@ -106,8 +139,13 @@ public final class RingInstrumentation extends Instrumentation {
             finish(Activity.RESULT_CANCELED,results);
         }
     }
+    private static WaveformView findWave(android.view.View view){
+        if(view instanceof WaveformView wave)return wave;
+        if(view instanceof android.view.ViewGroup g)for(int i=0;i<g.getChildCount();i++){WaveformView found=findWave(g.getChildAt(i));if(found!=null)return found;}
+        return null;
+    }
     private static android.view.View findText(android.view.View view,String text){
-        if(view instanceof android.widget.TextView t&&text.contentEquals(t.getText()))return view;
+        if(view instanceof android.widget.TextView t&&view.isShown()&&text.contentEquals(t.getText()))return view;
         if(view instanceof android.view.ViewGroup g){
             for(int i=0;i<g.getChildCount();i++){android.view.View result=findText(g.getChildAt(i),text);if(result!=null)return result;}
         }

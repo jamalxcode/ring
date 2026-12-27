@@ -25,6 +25,11 @@ public final class PermissionFlowTest {
         expect(PermissionFlow.Decision.CHANGED,r,true,true,false,true,new PermissionFlow.Selection("source-1",0,1000,31000,1,"Tone",true));
         expect(PermissionFlow.Decision.PROCEED,new PermissionFlow.Request(true,1,null),true,true,false,true,null);
         expect(PermissionFlow.Decision.DENIED,new PermissionFlow.Request(true,1,null),true,true,false,false,null);
-        System.out.println("PASS: 16 permission-return decisions.");
+        expect(PermissionFlow.Decision.CHANGED,r,true,true,false,true,new PermissionFlow.Selection("source-1",0,1000,31000,1,"Tone",false,false,true,0));
+        expect(PermissionFlow.Decision.CHANGED,r,true,true,false,true,new PermissionFlow.Selection("source-1",0,1000,31000,1,"Tone",false,true,false,0));
+        expect(PermissionFlow.Decision.CHANGED,r,true,true,false,true,new PermissionFlow.Selection("source-1",0,1000,31000,1,"Tone",false,true,true,6));
+        expect(PermissionFlow.Decision.PROCEED,new PermissionFlow.Request(false,1,null,"tone_1_saved"),true,true,false,true,null);
+        expect(PermissionFlow.Decision.DENIED,new PermissionFlow.Request(false,1,null,"tone_1_saved"),true,true,false,false,null);
+        System.out.println("PASS: 21 permission-return decisions.");
     }
 }

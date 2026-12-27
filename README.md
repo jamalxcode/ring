@@ -1,57 +1,84 @@
-# Ring 1.2.0
+# Ring 2.0.0
 
-A native Android ringtone maker. Import a media file, trim and
-preview its audio, and set it as the phone's default ringtone, notification or alarm.
+A native Android ringtone maker. Choose a song or video, pick a favourite part,
+and set it as a phone ringtone, notification or alarm. Ring converts audio on
+the device, without accounts, ads or a conversion service.
 
-## Use Ring
-1. Choose or share a local audio/video file. **Import from a link** is optional.
-2. Ring opens the editor only after audio is ready. Set the start and length,
-   or use a 15-, 30- or 60-second preset when the source is long enough.
-3. Preview the clip and select phone ringtone, notification or alarm.
-4. Tap the matching **Set** button at the bottom. Ring explains Android's
-   first-time **Modify system settings** permission and automatically finishes
-   the originally requested action when you return after granting it.
-   If denied, nothing changes and preview remains available.
-5. The previous default can be restored in one tap when available.
-6. **More options & help** includes the optional name, compact WAV, sound
-   settings, and explanations. Clear the editing session or remove unused
-   Ring tones only after reviewing the in-app confirmation.
+## Make a ringtone
+1. Open Ring and choose a song or video, share an audio/video file to Ring, or
+   paste an authorized direct media link.
+2. Ring opens the editor automatically. The first 30 seconds (or the entire
+   shorter file) are ready to use. As background analysis completes, Ring can
+   suggest up to three measured non-silent sections and automatically select
+   the strongest suggestion if you have not started editing.
+3. Drag the highlighted range on the waveform, listen to the original and
+   tap **Start ringtone here**, select a duration, or choose a suggested clip.
+   Longer files show a sampled overview rather than a fabricated waveform.
+4. Choose **Calls**, **Notifications** or **Alarms**. Phone calls are the default
+   for new files. Preview and tap the matching **Set** button.
+5. The first time, Ring shows Android's system-setting permission instructions.
+   Grant the permission and return; Ring completes the original action
+   automatically, or leaves the previous sound unchanged if denied.
+6. The success screen lets you test the installed audio, undo the change, or
+   return Home. Test playback is limited to ten seconds, uses the selected
+   audio category, and does not change the phone volume.
 
-Ring stores one editable source file privately between sessions; app recreation
-normally resumes the last selection. Long imports/conversions can be canceled.
-A three-minute overall deadline and read/connect timeouts are applied, with
-best-effort cancellation of blocked provider calls. The final system setting
-write is an atomic cancellation boundary; it completes once begun. A persisted
-recovery journal records the previous sound before the change.
+## More options
+The simple editor is the default. **More options** contains precise start and
+length sliders, one-second adjustments, waveform zoom, audio-track selection
+for multi-track files, optional naming, automatic volume balancing, gentle
+fades, manual volume adjustment and a smaller compatible WAV option.
+Volume balancing and short fades start enabled and can be turned off.
+Processing uses the same effects for preview and installation. Suggestions use
+measured energy and silence avoidance, not song recognition or an online AI.
+
+**My Ringtones** lists Ring-created sounds still available to the app. Preview,
+reuse for calls/notifications/alarms, rename the library label, or delete an
+individual sound. To avoid breaking references, renaming leaves the Android
+file and its existing assignments unchanged. Ring protects active system
+defaults and saved undo sounds from deletion; a sound assigned manually to
+a contact, app or alarm may still be in use, so deletion requires confirmation.
+**Settings & help** includes privacy, sound settings, restoring previous
+defaults and optional cleanup. No manual configuration is required to preview
+or prepare a sound.
+
+Ring follows the Android language, including English and Arabic resources and
+right-to-left layout. Native controls use scalable text and accessible labels.
+The custom waveform includes accessible range actions and keyboard adjustments;
+the precise sliders provide another way to edit without gestures.
 
 ### Links and content
 Ring accepts a shared or pasted YouTube link and shows the official export
-instructions for your own uploads. Save your own uploaded video to the device
-using YouTube or YouTube Studio, then import the file. [Official instructions](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid).
+instructions for your own uploads. Save your uploaded video through YouTube or
+YouTube Studio, then import the file. [Official instructions](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid).
 Ring does not rip music from YouTube streams or bypass content protections.
 Direct HTTPS URLs must be original media you own or public-domain content.
 Redirects, encrypted streams and arbitrary webpages are not supported.
 
 ## Requirements and limits
 - Android 10 (API 29) or later; target Android 15 (API 35).
-- Android-supported local media codecs; MP3, AAC/M4A, MP4, WAV and other
-  platform-supported formats. Encrypted media is rejected.
-- Media up to 250 MiB and audio tracks up to 8 hours. Trim up to 60 seconds.
-- PCM output: 16-bit WAV, mono/stereo, normal source sample rate or compact
-  up to 24 kHz. Up to eight input channels are folded into stereo, using a
-  conservative channel-independent mix (not a cinema-grade channel matrix).
-- A preview uses media volume/audio focus; actual calls use system ringtone volume.
-- Android default ringtone, notification and alarm changes do not override all
-  existing custom per-contact, per-channel, per-alarm or manufacturer-specific
-  dual-SIM settings. Use Android sound settings for those.
+- Android-supported local media codecs, including MP3, AAC/M4A, MP4 and WAV.
+- Media up to 250 MiB and audio tracks up to 8 hours; clips up to 60 seconds.
+- PCM output: 16-bit WAV, mono/stereo, normal sample rate or compact up to
+  24 kHz. Up to eight input channels are folded into stereo.
+- Short files up to three minutes are analysed in chunks. Longer tracks use
+  up to six 30-second samples. Analysis runs in the background, can fail on
+  unsupported media, and is not required for trimming or conversion.
+- Preview uses media volume/audio focus. Test playback uses the selected
+  system audio category but does not simulate an actual incoming call.
+- Android default changes do not override existing custom per-contact,
+  per-channel, per-alarm or manufacturer-specific dual-SIM settings.
+- Operations have cooperative cancellation, a three-minute deadline and
+  connect/read timeouts. Final system updates use a recovery journal and an
+  atomic cancellation boundary.
 
 ## Build and test
 
 In GitHub, open **Actions > Build Android APK**. Download and unzip
 the **Ring-debug-apk** artifact after the build job succeeds.
-The separate emulator test job exercises Android's decoder, session storage,
-default ringtone, deduplication and restore on an isolated virtual device.
-It does not replace testing Samsung or other manufacturers' actual hardware.
+The separate emulator test job exercises Android's decoder, audio analysis,
+session storage, default ringtone assignment, deduplication, library operations,
+undo and the guided Android UI. It does not replace physical-device testing.
 
 Locally use JDK 17, Android SDK 35/build tools 35.0.0, and Gradle 8.10.2:
 
@@ -67,12 +94,12 @@ editing session; installed public sounds may remain.
 
 ## Consistent signed releases
 
-For stable install-in-place upgrades, use your own private signing key and
+For seamless install-in-place upgrades use the same private signing key and
 the **Build signed release APK** manual workflow. Never publish or commit a
-keystore or share its passwords in a public issue or commit. Keep a protected
+keystore or share passwords in a public issue or commit. Keep a protected
 offline backup of the key; losing it prevents compatible future releases.
 Create a key with Android Studio's signed APK wizard or the JDK keytool, and
-add the following **repository Actions secrets** through GitHub Settings >
+add these **repository Actions secrets** through GitHub Settings >
 Secrets and variables > Actions:
 
 - `RING_KEYSTORE_BASE64`: base64-encoded keystore bytes
@@ -80,49 +107,57 @@ Secrets and variables > Actions:
 - `RING_KEY_ALIAS`: signing alias
 - `RING_KEY_PASSWORD`: signing key password
 
-Run the manual workflow on a reviewed main branch. It builds and verifies the
-signed APK without putting secrets in the repository or artifact. Locally,
-provide those non-base64 password/alias environment variables plus
+Optionally set the repository Actions variable `RING_CERT_SHA256` to the
+signing certificate fingerprint (from a previously signed APK). The workflow
+then verifies that future builds use the expected signing key.
+Run the workflow on a reviewed main branch. Leave **publish** off for a
+private signed test artifact, or enable it to publish the versioned signed
+APK to GitHub Releases after signature verification. Users can then download
+the APK directly from Releases. Keep the same signing key for each upgrade.
+A first release signed with your own key cannot replace an earlier
+debug-signed APK in place. No key is included.
+
+Locally, provide the password/alias environment variables plus
 `RING_KEYSTORE_PATH` pointing to your private keystore, then run
 `gradle :app:assembleRelease`.
-Use the same key for each upgrade. A first release signed with your own key
-cannot replace an earlier debug-signed APK in place. No key is included.
 
 ## Privacy and implementation
 - Native Java/Android APIs, no third-party runtime libraries.
-- No account, advertisements, analytics, backend or external conversion.
-- Internet permission only for a user-confirmed direct HTTPS media file.
+- Internet permission only for a user-confirmed authorized direct HTTPS media file.
 - Android's document picker grants access to chosen files only.
-- Private imported media persists solely to recover the editing session;
-  clear it in the app. Preview and abandoned temporary files are cleaned.
+- Private imported media persists solely to recover the last editing session.
+  Discard the editing copy in More options without deleting its original.
+- Waveform, suggestions and audio effects run locally; previews and temporary
+  analysis files are cleaned.
 - System tones are saved to MediaStore in their respective public sound folders.
-- Shared preferences store editing state, generated-tone references and
-  previous default URI/recovery journal. Ring does not request broad media,
-  storage or contacts permissions.
-- System default updates require Modify system settings. Preview does not.
+- Shared preferences store editing state, generated-tone references, library
+  labels and previous default URI/recovery journal.
+- No broad storage, media or contacts permissions. Android default sound
+  changes require Modify system settings; preview and editing do not.
 
 ## Verification and release checklist
 - Standalone tests: WAV structure, 100,000 randomized clip boundaries,
-  compact resampling/downmix across 56 format combinations, job cancellation, and
-  permission-return decision tests.
-- Android instrumentation: raw WAV trimming, AAC fixture encoding/decoding,
-  saved-session recovery/clear, default ringtone assignment, duplicate reuse,
-  undo, cleanup, activity launch.
-- Manual testing still required: actual Samsung Fold/One UI, dual SIM, permission
+  compact resampling/downmix across 56 format combinations, cancellation,
+  permission-return decisions, waveform measurement, suggestions, fade and
+  volume adjustments.
+- Android instrumentation: raw WAV trim, compressed AAC fixture, actual
+  waveform measurement, new effect settings recovery, default ringtone
+  assignment, duplicate reuse, library rename/reuse/delete, protected sounds,
+  undo and guided home/editor/success/library screens.
+- Manual testing still required on Samsung Fold/One UI and other phones:
+  cover/inner screens, large text, TalkBack, Arabic, dual SIM, permission
   denial and later grant, multiple tracks, cloud content providers,
-  interruption and process death, direct authorized URLs, all sound categories,
-  contact-specific/custom settings, and signed upgrades.
+  interruption and process death, direct authorized URLs, all sound
+  categories, hardware volume/DND, custom settings, and signed upgrades.
 
-## Changes in 1.2.0
-Guided import, a clip editor that appears only when needed, duration presets,
-always-accessible preview and set buttons, optional settings with inline help,
-and automatic completion of the requested action after Android permission.
-The selected sound category and compact setting are remembered. No account
-or manual setup is required to preview or prepare a clip.
+## Changes in 2.0.0
+Implements the guided home/editor/success/library experience, on-device measured
+waveforms and suggestions, original-audio playback, draggable trimming, automatic
+volume balancing, optional fades, manual gain, sound category choices, test
+playback, undo, reusable library, clearer errors, accessibility improvements,
+English and Arabic translations, and an opt-in verified signing/release workflow.
 
-## Changes in 1.1.0
-Addresses the 25-item review with improved lifecycle, codec support, clipping
-validation, cancellable operations, private session persistence, journaled tone
-installation, deduplication, audio focus, async preview, compact output,
-current CI actions, Android integration testing and owner-controlled signing.
-Physical hardware coverage and the private signing key remain owner-controlled.
+## Earlier versions
+1.2.0 introduced guided editing, duration presets and automatic permission return.
+1.1.0 introduced session persistence, journaled tone installation, duplicate reuse,
+cancellation, compact output and the Android build/integration test workflow.
