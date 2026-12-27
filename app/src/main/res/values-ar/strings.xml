@@ -8,7 +8,7 @@
     <string name="link_hint">رابط الوسائط الخاصة بك</string>
     <string name="use_link">متابعة</string>
     <string name="hide_link">إخفاء الرابط</string>
-    <string name="link_help">الصق رابطًا مباشرًا لملف صوت أو فيديو تملكه أو من الملكية العامة. يرشدك Ring لحفظ فيديوهاتك على YouTube أولاً.</string>
+    <string name="link_help">الصق رابط فيديو YouTube يُسمح بتنزيله أو رابطًا مباشرًا لصوت أو فيديو تملكه أو من الملكية العامة.</string>
     <string name="continue_clip">متابعة المقطع الأخير</string>
     <string name="library">نغماتي</string>
     <string name="settings_help">الإعدادات والمساعدة</string>
@@ -128,7 +128,7 @@
     <string name="shared_queue">تمت إضافة العنصر إلى قائمة الانتظار. أنهِ العملية الحالية أولاً.</string>
     <string name="shared_full">قائمة الاستيراد ممتلئة. شارك مرة أخرى بعد العملية الحالية.</string>
     <string name="youtube_title">احفظ فيديو YouTube الخاص بك أولاً</string>
-    <string name="youtube_body">لا يمكن لـ Ring تنزيل الصوت من بث YouTube. للفيديوهات التي رفعتها، استخدم YouTube أو YouTube Studio لحفظ الفيديو على هاتفك ثم اختره في Ring.</string>
+    <string name="youtube_body">يمكنك حفظ فيديوهاتك عبر YouTube أو YouTube Studio ثم استيراد الملف إذا لم يتوفر تنزيل مباشر مسموح به.</string>
     <string name="youtube_steps">1. افتح YouTube أو YouTube Studio.\n2. افتح قائمة الفيديو الذي رفعته واختر خيار التنزيل أو الحفظ المتاح.\n3. عُد إلى Ring واختر الملف المحفوظ.</string>
     <string name="export_help">كيفية حفظ الفيديو</string>
     <string name="official_help">التعليمات الرسمية</string>
@@ -178,4 +178,10 @@
     <string name="permission_switch">السماح بتعديل إعدادات النظام · تشغيل</string>
     <string name="extra_volume">ضبط إضافي لمستوى الصوت</string>
     <string name="rename_help">يغيّر الاسم المعروض في نغماتي. يظل ملف أندرويد والتعيينات الحالية دون تغيير.</string>
+    <string name="youtube_confirm_title">استيراد صوت YouTube المسموح بتنزيله؟</string>
+    <string name="youtube_confirm_body">تابع فقط إذا كنت تملك جميع المواد الصوتية أو كانت من الملكية العامة، وكان YouTube يسمح بتنزيلها. يعالج Ring الصوت على هاتفك. إذا لم يكن التنزيل مسموحًا به فاختر الملف الأصلي الموجود لديك.</string>
+    <string name="youtube_confirm">أؤكد، استورد الصوت</string>
+    <string name="youtube_single">الصق رابط فيديو YouTube واحد، وليس قائمة تشغيل أو قناة.</string>
+    <string name="youtube_importing">جارٍ إعداد واستيراد الصوت المسموح به على هاتفك…</string>
+    <string name="youtube_error">تعذر استيراد الصوت. تحقق من الاتصال أو اختر ملفًا محفوظًا ومسموحًا باستخدامه.</string>
 </resources>

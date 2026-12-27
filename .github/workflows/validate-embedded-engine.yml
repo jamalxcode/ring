@@ -1,0 +1,36 @@
+name: Validate embedded engine (draft)
+on:
+  push:
+    branches: [ring-2.1.0-draft]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Android SDK
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+          cache-provider: basic
+      - name: Test source and compile APKs privately
+        run: |
+          bash tests/test.sh
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          du -h app/build/outputs/apk/debug/app-debug.apk
+      - name: Remove combined binaries
+        if: always()
+        run: rm -rf app/build/outputs/apk

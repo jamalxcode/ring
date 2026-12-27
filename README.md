@@ -1,10 +1,10 @@
-# Ring 2.0.1
+# Ring 2.1.0 (development)
 
 **[Download Ring 2.0.1 APK for Android](https://github.com/jamalxcode/ring/releases/download/v2.0.1-test/Ring-2.0.1-test.apk)**
 
 [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.0.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.0.1-test/Ring-2.0.1-test.apk.sha256)
 
-Tap the download link on your Android phone, open the downloaded APK, and allow installation from your browser if Android prompts you. No GitHub login or ZIP extraction is required. This is a debug-signed test build. An older installation signed using a different key may need to be removed first; removing it may delete its private editing session. The release is published from a successful build and emulator test run.
+The link above is the previously verified 2.0.1 test build; a 2.1.0 APK has not yet been published. Tap the download link on your Android phone, open the downloaded APK, and allow installation from your browser if Android prompts you. No GitHub login or ZIP extraction is required. This is a debug-signed test build. An older installation signed using a different key may need to be removed first; removing it may delete its private editing session. The release is published from a successful build and emulator test run.
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
@@ -12,7 +12,7 @@ the device, without accounts, ads or a conversion service.
 
 ## Make a ringtone
 1. Open Ring and choose a song or video, share an audio/video file to Ring, or
-   paste an authorized direct media link.
+   paste an authorized direct media link or a permitted single-video YouTube link.
 2. Ring opens the editor automatically. The first 30 seconds (or the entire
    shorter file) are ready to use. As background analysis completes, Ring can
    suggest up to three measured non-silent sections and automatically select
@@ -54,12 +54,18 @@ The custom waveform includes accessible range actions and keyboard adjustments;
 the precise sliders provide another way to edit without gestures.
 
 ### Links and content
-Ring accepts a shared or pasted YouTube link and shows the official export
-instructions for your own uploads. Save your uploaded video through YouTube or
-YouTube Studio, then import the file. [Official instructions](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid).
-Ring does not rip music from YouTube streams or bypass content protections.
-Direct HTTPS URLs must be original media you own or public-domain content.
-Redirects, encrypted streams and arbitrary webpages are not supported.
+Ring accepts a shared or pasted single-video YouTube link for original audio
+you own or public-domain audio, when YouTube permits downloading it. Confirm
+the permitted download and Ring uses the embedded youtubedl-android engine and
+FFmpeg to prepare an MP3 on the device, then opens the usual ringtone editor.
+No service account, key, paid API or conversion server is needed. Playlists,
+live streams, private or restricted media are not supported. Ring does not
+ask for credentials or attempt to bypass content restrictions.
+If that import is unavailable or you cannot confirm permission, use the saved
+original file. For your own uploads, [official YouTube export instructions](https://support.google.com/youtube/answer/56100?co=GENIE.Platform%3DAndroid)
+explain how to save a video before importing it. Direct HTTPS URLs must be
+original media you own or public-domain content. Redirects, encrypted streams
+and arbitrary webpages are not supported.
 
 ## Requirements and limits
 - Android 10 (API 29) or later; target Android 15 (API 35).
@@ -128,8 +134,11 @@ Locally, provide the password/alias environment variables plus
 `gradle :app:assembleRelease`.
 
 ## Privacy and implementation
-- Native Java/Android APIs, no third-party runtime libraries.
-- Internet permission only for a user-confirmed authorized direct HTTPS media file.
+- Native Java/Android APIs plus pinned youtubedl-android and FFmpeg 0.18.1
+  for explicitly confirmed permitted YouTube imports. The dependency is a
+  prerelease, and upstream YouTube changes may require a future Ring update.
+- Internet is used only for user-confirmed authorized link imports; no conversion
+  service or Ring server. The media provider receives the usual network request.
 - Android's document picker grants access to chosen files only.
 - Private imported media persists solely to recover the last editing session.
   Discard the editing copy in More options without deleting its original.
@@ -155,6 +164,13 @@ Locally, provide the password/alias environment variables plus
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
+
+## Changes in 2.1.0 (development)
+Adds the embedded on-device permitted YouTube import workflow, one-video URL
+validation, cancellation and size limits. Uses the existing editor and sound
+installation flow. APK compilation, emulator verification and permitted source
+download testing are pending. Distribution requires approval of compatible
+source licensing and the bundled components’ notices/corresponding source.
 
 ## Changes in 2.0.1
 New blue music-to-Android launcher icon, including adaptive and density-specific assets.

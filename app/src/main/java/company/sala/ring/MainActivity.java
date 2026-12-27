@@ -524,7 +524,15 @@ public final class MainActivity extends Activity {
     private void useLink(){
         String value=extractLink(link.getText().toString().trim());waitingLink=false;
         if(value.isEmpty()){message(t(R.string.valid_link));return;}
-        if(MediaImport.isYouTube(value)){showYouTubeHelp();return;}
+        if(MediaImport.isYouTube(value)){
+            String canonical=YouTubeLink.canonical(value);
+            if(canonical==null){message(t(R.string.youtube_single));return;}
+            new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(R.string.youtube_confirm_body)
+                    .setPositiveButton(R.string.youtube_confirm,(d,w)->importMedia((f,j)->YouTubeImport.fromConfirmedLink(getApplicationContext(),canonical,f,j),R.string.youtube_error,R.string.youtube_importing))
+                    .setNeutralButton(R.string.choose_saved,(d,w)->showYouTubeHelp())
+                    .setNegativeButton(R.string.cancel,(d,w)->drainShares()).setOnCancelListener(d->drainShares()).show();
+            return;
+        }
         if(!value.toLowerCase(Locale.ROOT).startsWith("https://")){message(t(R.string.valid_link));return;}
         new AlertDialog.Builder(this).setTitle(R.string.direct_title).setMessage(R.string.direct_body)
                 .setPositiveButton(R.string.import_action,(d,w)->importMedia((f,j)->{MediaImport.fromDirectUrl(value,f,j);return t(R.string.unknown_title);},R.string.error_link))
@@ -538,8 +546,9 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton(R.string.cancel,(d,w)->drainShares()).show();
     }
     private void importUri(Uri uri){importMedia((f,j)->{String n=MediaImport.displayName(getContentResolver(),uri,j);MediaImport.fromUri(getContentResolver(),uri,f,j);return n;},R.string.error_format);}
-    private void importMedia(ImportJob task,int failure){
-        stopPlayback(null);JobControl job=begin(R.string.importing);if(job==null)return;
+    private void importMedia(ImportJob task,int failure){importMedia(task,failure,R.string.importing);}
+    private void importMedia(ImportJob task,int failure,int label){
+        stopPlayback(null);JobControl job=begin(label);if(job==null)return;
         WORKER.execute(()->{
             File temp=null;
             try{
@@ -550,7 +559,7 @@ public final class MainActivity extends Activity {
                     try{job.check();adopt(result,null);showPage(Page.EDITOR);finish(job,t(R.string.ready_clip));startAnalysis();}
                     catch(Exception e){if(!result.file().equals(source))result.file().delete();fail(job,e,failure);}
                 });
-            }catch(Exception e){fail(job,e,failure);}finally{if(temp!=null)temp.delete();}
+            }catch(Exception e){fail(job,e,failure);}catch(LinkageError e){fail(job,new IOException("Embedded media engine is unavailable on this device.",e),failure);}finally{if(temp!=null)temp.delete();}
         });
     }
 

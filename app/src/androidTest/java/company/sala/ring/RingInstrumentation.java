@@ -26,6 +26,9 @@ public final class RingInstrumentation extends Instrumentation {
         Bundle results=new Bundle();
         try{
             Context c=getTargetContext();
+            // Check that the pinned native engine can unpack on the emulator without
+            // contacting YouTube or downloading any external media.
+            YouTubeImport.initialize(c);
             File src=File.createTempFile("test-audio-",".wav",c.getCacheDir());
             File out=File.createTempFile("test-out-",".wav",c.getCacheDir());
             File encoded=File.createTempFile("test-aac-",".m4a",c.getCacheDir());

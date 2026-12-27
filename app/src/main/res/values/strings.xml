@@ -8,7 +8,7 @@
     <string name="link_hint">Your own media link</string>
     <string name="use_link">Continue</string>
     <string name="hide_link">Hide link</string>
-    <string name="link_help">Paste a direct audio or video link to your own or public-domain media. For your YouTube uploads, Ring guides you to save the video first.</string>
+    <string name="link_help">Paste a permitted YouTube video link or a direct link to your own or public-domain audio or video.</string>
     <string name="continue_clip">Continue last clip</string>
     <string name="library">My Ringtones</string>
     <string name="settings_help">Settings &amp; help</string>
@@ -128,7 +128,7 @@
     <string name="shared_queue">Shared item queued. Finish the current action first.</string>
     <string name="shared_full">The import queue is full. Share again after the current action.</string>
     <string name="youtube_title">Save your own YouTube video first</string>
-    <string name="youtube_body">Ring cannot download audio from YouTube streams. For videos you uploaded, use YouTube or YouTube Studio to save the video to your phone, then choose it in Ring.</string>
+    <string name="youtube_body">For videos you uploaded, YouTube or YouTube Studio can save the video to your phone. Import that file if a permitted direct download is not available.</string>
     <string name="youtube_steps">1. Open YouTube or YouTube Studio.\n2. Open your own uploaded video’s menu and choose the available download or save option.\n3. Return to Ring and choose the saved file.</string>
     <string name="export_help">How to save my video</string>
     <string name="official_help">Official instructions</string>
@@ -178,4 +178,10 @@
     <string name="permission_switch">Allow modifying system settings  ·  ON</string>
     <string name="extra_volume">Extra volume adjustment</string>
     <string name="rename_help">Changes the name shown in My Ringtones. The Android file and existing assignments stay unchanged.</string>
+    <string name="youtube_confirm_title">Import permitted YouTube audio?</string>
+    <string name="youtube_confirm_body">Only continue if you own all the audio or it is in the public domain, and downloading it is permitted by YouTube. Ring processes the audio on your phone. If downloading is not permitted, choose an original file you already have instead.</string>
+    <string name="youtube_confirm">I confirm, import audio</string>
+    <string name="youtube_single">Paste a link to one YouTube video, not a playlist or channel.</string>
+    <string name="youtube_importing">Preparing and importing permitted audio on your phone…</string>
+    <string name="youtube_error">Could not import the audio. Check your connection or import an authorized saved file.</string>
 </resources>
