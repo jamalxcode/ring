@@ -1,0 +1,69 @@
+name: Publish tested APK
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-tested-apk.yml'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build Android APK run ID
+        required: true
+        default: '52096724615'
+      version:
+        description: APK version name
+        required: true
+        default: '2.0.1'
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id || '52096724615' }}
+      VERSION: ${{ inputs.version || '2.0.1' }}
+    steps:
+      - name: Verify completed CI source
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          metadata="$(gh api "repos/$REPO/actions/runs/$RUN_ID")"
+          test "$(jq -r '.conclusion' <<< "$metadata")" = success
+          test "$(jq -r '.head_branch' <<< "$metadata")" = main
+          test "$(jq -r '.name' <<< "$metadata")" = "Build Android APK"
+          sha="$(jq -r '.head_sha' <<< "$metadata")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Download exact tested APK
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$REPO" --name Ring-debug-apk --dir tested
+          test -f tested/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
+          "$tools/apksigner" verify --verbose tested/app-debug.apk
+          badging="$("$tools/aapt" dump badging tested/app-debug.apk)"
+          grep -F "package: name='company.sala.ring'" <<< "$badging"
+          grep -F "versionName='$VERSION'" <<< "$badging"
+          cp tested/app-debug.apk "Ring-$VERSION-test.apk"
+          sha256sum "Ring-$VERSION-test.apk" > "Ring-$VERSION-test.apk.sha256"
+      - name: Publish public prerelease
+        run: |
+          set -euo pipefail
+          tag="v$VERSION-test"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "A release for $tag already exists; refusing to overwrite its files."
+            exit 1
+          fi
+          gh release create "$tag" "Ring-$VERSION-test.apk" "Ring-$VERSION-test.apk.sha256" \
+            --repo "$REPO" --target "$SOURCE_SHA" --prerelease \
+            --title "Ring $VERSION (Android test build)" \
+            --notes "Debug-signed APK from successful CI run $RUN_ID (unit tests, lint, and Android emulator passed). For testing only; an older installation signed using a different key may need to be removed first. Download the APK directly and install on Android. A production-signed release will require the owner's persistent signing key."
