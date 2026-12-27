@@ -1,7 +1,11 @@
 <resources>
     <string name="app_name">Ring</string>
     <string name="home_title">Make a ringtone</string>
-    <string name="home_intro">Choose a song or video. Ring does the rest.</string>
+    <string name="home_intro">Find audio on YouTube, choose a file, or paste a link.</string>
+    <string name="browse_youtube">Choose on YouTube</string>
+    <string name="browse_youtube_hint">Find a video you are allowed to download. Tap Share, then Ring.</string>
+    <string name="browse_youtube_return">Choose a video on YouTube, then tap Share and select Ring. You can also copy its link and paste it here.</string>
+    <string name="browse_youtube_error">Could not open YouTube. Open YouTube in your browser and share or copy the video link.</string>
     <string name="choose_file">Choose a song or video</string>
     <string name="choose_hint">From your phone or cloud files</string>
     <string name="paste_link">Paste a link</string>

@@ -91,6 +91,22 @@ public final class RingInstrumentation extends Instrumentation {
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
                 awaitText(a,"Choose a song or video to get started.");
+                // Intercept the official website intent locally; do not open or download any external media.
+                android.content.IntentFilter browseFilter=new android.content.IntentFilter(Intent.ACTION_VIEW);
+                browseFilter.addDataScheme("https");browseFilter.addDataAuthority("www.youtube.com",null);
+                ActivityMonitor browseMonitor=addMonitor(browseFilter,new ActivityResult(Activity.RESULT_CANCELED,null),true);
+                try{
+                    runOnMainSync(()->{
+                        check(visibleText(a,"Choose on YouTube"),"YouTube browse option visible");
+                        findText(a.getWindow().getDecorView(),"Choose on YouTube").performClick();
+                    });
+                    waitForIdleSync();
+                    check(browseMonitor.getHits()==1,"Browse opens the official YouTube address");
+                    runOnMainSync(()->{
+                        check(visibleText(a,"Continue"),"Paste fallback is ready after browsing");
+                        findText(a.getWindow().getDecorView(),"Hide link").performClick();
+                    });
+                }finally{removeMonitor(browseMonitor);}
                 runOnMainSync(()->{
                     check(visibleText(a,"Choose a song or video"),"Import button visible");
                     check(!visibleText(a,"Choose your favourite part"),"Editor hidden without audio");

@@ -1,7 +1,11 @@
 <resources>
     <string name="app_name">Ring</string>
     <string name="home_title">أنشئ نغمة رنين</string>
-    <string name="home_intro">اختر أغنية أو فيديو، وسيتولى Ring الباقي.</string>
+    <string name="home_intro">ابحث عن صوت في YouTube أو اختر ملفًا أو الصق رابطًا.</string>
+    <string name="browse_youtube">اختر من YouTube</string>
+    <string name="browse_youtube_hint">ابحث عن فيديو يُسمح بتنزيله، ثم اضغط مشاركة واختر Ring.</string>
+    <string name="browse_youtube_return">اختر فيديو في YouTube ثم اضغط مشاركة واختر Ring. يمكنك أيضًا نسخ رابطه ولصقه هنا.</string>
+    <string name="browse_youtube_error">تعذر فتح YouTube. افتحه في المتصفح وشارك رابط الفيديو أو انسخه.</string>
     <string name="choose_file">اختر أغنية أو فيديو</string>
     <string name="choose_hint">من هاتفك أو ملفاتك السحابية</string>
     <string name="paste_link">الصق رابطًا</string>

@@ -11,8 +11,9 @@ and set it as a phone ringtone, notification or alarm. Ring converts audio on
 the device, without accounts, ads or a conversion service.
 
 ## Make a ringtone
-1. Open Ring and choose a song or video, share an audio/video file to Ring, or
-   paste an authorized direct media link or a permitted single-video YouTube link.
+1. Open Ring and tap **Choose on YouTube**. Browse in the YouTube app or browser,
+   select a permitted video, and tap **Share → Ring**. Ring presents the import
+   confirmation automatically. Alternatively, choose a saved file or paste a link.
 2. Ring opens the editor automatically. The first 30 seconds (or the entire
    shorter file) are ready to use. As background analysis completes, Ring can
    suggest up to three measured non-silent sections and automatically select

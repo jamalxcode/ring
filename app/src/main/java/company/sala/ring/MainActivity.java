@@ -171,7 +171,9 @@ public final class MainActivity extends Activity {
         heading(home,R.string.home_title);
         help(home,R.string.home_intro);
         LinearLayout importCard=group(home);
-        homeChoose=button(R.string.choose_file,true,this::chooseFile);add(importCard,homeChoose,0);help(importCard,R.string.choose_hint);
+        add(importCard,button(R.string.browse_youtube,true,this::browseYouTube),0);
+        help(importCard,R.string.browse_youtube_hint);
+        homeChoose=button(R.string.choose_file,false,this::chooseFile);add(importCard,homeChoose,9);help(importCard,R.string.choose_hint);
         linkToggle=button(R.string.paste_link,false,()->{
             setLinksOpen(!linksOpen);if(linksOpen&&link.getText().length()==0)pasteLink(false);
         });add(importCard,linkToggle,9);
@@ -490,6 +492,14 @@ public final class MainActivity extends Activity {
                     catch(IOException e){problem(e.getMessage(),R.string.error_storage);}
                 }).setNegativeButton(R.string.cancel,null).show();
     }
+    private void browseYouTube(){
+        // Android opens the official YouTube app when installed, otherwise a browser.
+        // The existing share target receives the selected video URL on return.
+        waitingLink=false;stopPlayback(null);setLinksOpen(true);
+        message(t(R.string.browse_youtube_return));
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/")));}
+        catch(Exception e){problem(e.getMessage(),R.string.browse_youtube_error);}
+    }
     private void chooseFile(){
         waitingLink=false;stopPlayback(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});
@@ -519,7 +529,14 @@ public final class MainActivity extends Activity {
     private void drainShares(){
         if(busy||destroyed||!foreground||waitingLink||pendingPermission!=null||shares.isEmpty())return;
         Share s=shares.removeFirst();if(s.uri()!=null)importUri(s.uri());
-        else {waitingLink=true;showPage(Page.HOME);setLinksOpen(true);link.setText(s.link());message(t(R.string.shared_link));}
+        else {
+            waitingLink=true;showPage(Page.HOME);setLinksOpen(true);link.setText(s.link());message(t(R.string.shared_link));
+            // A valid shared YouTube video needs only the permission confirmation.
+            // Never start a download automatically from an incoming share.
+            if(YouTubeLink.canonical(s.link())!=null)ui.post(()->{
+                if(!destroyed&&foreground&&!busy&&waitingLink&&s.link().equals(link.getText().toString()))useLink();
+            });
+        }
     }
     private void useLink(){
         String value=extractLink(link.getText().toString().trim());waitingLink=false;
@@ -527,10 +544,15 @@ public final class MainActivity extends Activity {
         if(MediaImport.isYouTube(value)){
             String canonical=YouTubeLink.canonical(value);
             if(canonical==null){message(t(R.string.youtube_single));return;}
-            new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(R.string.youtube_confirm_body)
+            waitingLink=true;
+            AlertDialog confirm=new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(R.string.youtube_confirm_body)
                     .setPositiveButton(R.string.youtube_confirm,(d,w)->importMedia((f,j)->YouTubeImport.fromConfirmedLink(getApplicationContext(),canonical,f,j),R.string.youtube_error,R.string.youtube_importing))
-                    .setNeutralButton(R.string.choose_saved,(d,w)->showYouTubeHelp())
-                    .setNegativeButton(R.string.cancel,(d,w)->drainShares()).setOnCancelListener(d->drainShares()).show();
+                    .setNeutralButton(R.string.choose_saved,(d,w)->chooseFile())
+                    .setNegativeButton(R.string.cancel,null).create();
+            // Keep queued shares behind the modal until it is closed; the next import cannot
+            // start before the user's current choice has been handled.
+            confirm.setOnDismissListener(d->{waitingLink=false;if(!destroyed)ui.post(this::drainShares);});
+            confirm.show();
             return;
         }
         if(!value.toLowerCase(Locale.ROOT).startsWith("https://")){message(t(R.string.valid_link));return;}
