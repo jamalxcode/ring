@@ -168,12 +168,11 @@ Locally, provide the password/alias environment variables plus
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
 
-## Changes in 2.1.0 (development)
+## Changes in 2.1.0
 Adds the embedded on-device permitted YouTube import workflow, one-video URL
 validation, cancellation and size limits. Uses the existing editor and sound
-installation flow. APK compilation, emulator verification and permitted source
-download testing are pending. Distribution requires approval of compatible
-source licensing and the bundled components’ notices/corresponding source.
+installation flow. APK compilation, unit tests, lint, and the Android emulator checks passed.
+Live permitted-source imports still require physical-device testing.
 
 ## Changes in 2.0.1
 New blue music-to-Android launcher icon, including adaptive and density-specific assets.
@@ -190,3 +189,7 @@ English and Arabic translations, and an opt-in verified signing/release workflow
 1.2.0 introduced guided editing, duration presets and automatic permission return.
 1.1.0 introduced session persistence, journaled tone installation, duplicate reuse,
 cancellation, compact output and the Android build/integration test workflow.
+
+## License and source
+
+Ring 2.1.0 is licensed under the [GNU GPL v3](LICENSE). See [third-party notices and source links](THIRD_PARTY_NOTICES.md) for the embedded media engine and its components.
