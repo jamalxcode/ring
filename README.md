@@ -1,8 +1,10 @@
 # Ring 2.0.1
 
-**[Download Ring 2.0.1 for Android (APK)](https://github.com/jamalxcode/ring/actions/runs/52096350285/artifacts/17970697310)**
+**[Download Ring 2.0.1 APK for Android](https://github.com/jamalxcode/ring/releases/download/v2.0.1-test/Ring-2.0.1-test.apk)**
 
-Download and unzip the GitHub Actions artifact, then open `app-debug.apk` on your Android phone. GitHub sign-in is required. This is a debug-signed test build; artifacts expire. If the link expires, open [Build Android APK](https://github.com/jamalxcode/ring/actions/workflows/android.yml) and download `Ring-debug-apk` from the latest successful build job.
+[Release page](https://github.com/jamalxcode/ring/releases/tag/v2.0.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.0.1-test/Ring-2.0.1-test.apk.sha256)
+
+Tap the download link on your Android phone, open the downloaded APK, and allow installation from your browser if Android prompts you. No GitHub login or ZIP extraction is required. This is a debug-signed test build. An older installation signed using a different key may need to be removed first; removing it may delete its private editing session. The release is published from a successful build and emulator test run.
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
