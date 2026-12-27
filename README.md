@@ -99,7 +99,9 @@ bash tests/test.sh
 gradle :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 ```
 
-Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
+Debug APK: `app/build/outputs/apk/debug/app-debug.apk`. The universal build
+includes four native architectures. For a smaller build for a modern ARM64
+Android phone, add `-PringAbi=arm64-v8a` to the Gradle command.
 Debug runner keys are ephemeral; Android may require uninstalling an older
 debug build before installing a newer one. This can remove the app's private
 editing session; installed public sounds may remain.

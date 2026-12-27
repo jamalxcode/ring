@@ -6,6 +6,13 @@ def signingAlias = System.getenv('RING_KEY_ALIAS')
 def signingKeyPassword = System.getenv('RING_KEY_PASSWORD')
 def hasReleaseKey = [signingPath, signingPassword, signingAlias, signingKeyPassword].every { it != null && !it.isEmpty() }
 
+// Default builds support every bundled ABI. Release validation may select one ABI
+// to produce a much smaller test APK for a specific phone or emulator.
+def supportedAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86']
+def requestedAbi = providers.gradleProperty('ringAbi').orNull
+if (requestedAbi != null && !supportedAbis.contains(requestedAbi)) throw new GradleException('Unsupported Ring ABI')
+def selectedAbis = requestedAbi == null ? supportedAbis : [requestedAbi]
+
 android {
     namespace 'company.sala.ring'
     compileSdk 35
@@ -17,7 +24,7 @@ android {
         versionCode 6
         versionName '2.1.0'
         testInstrumentationRunner 'company.sala.ring.RingInstrumentation'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86' }
+        ndk { abiFilters(*selectedAbis) }
     }
     signingConfigs {
         if (hasReleaseKey) {
