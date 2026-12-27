@@ -1,21 +1,21 @@
-# Ring 1.1.0
+# Ring 1.2.0
 
-A native Android ringtone maker by Sala Company. Import a media file, trim and
+A native Android ringtone maker. Import a media file, trim and
 preview its audio, and set it as the phone's default ringtone, notification or alarm.
 
 ## Use Ring
-1. Share or choose a local audio/video file, or enter a supported direct HTTPS media-file URL.
-2. Select the audio track (if the file contains more than one), start point and clip length up to 60 seconds.
-3. Preview the clip. Optionally select Compact WAV (up to 24 kHz) to reduce file size.
-4. Name it, select a default sound category, then press **Set selected sound**.
-5. On first installation, Android requires **Modify system settings** permission.
-   Grant it, return, and press the indicated button again.
-6. Restore the last Ring-managed default with **Restore previous sound**. If the
-   default was changed outside Ring, use Android sound settings rather than overwriting it.
-7. **Clear imported file** deletes the saved editing session, not installed tones.
-   **Remove unused Ring tones** deletes Ring-managed files not referenced as a
-   system default or undo sound. A manually assigned contact/channel/alarm may
-   still reference one; review the confirmation before deleting.
+1. Choose or share a local audio/video file. **Import from a link** is optional.
+2. Ring opens the editor only after audio is ready. Set the start and length,
+   or use a 15-, 30- or 60-second preset when the source is long enough.
+3. Preview the clip and select phone ringtone, notification or alarm.
+4. Tap the matching **Set** button at the bottom. Ring explains Android's
+   first-time **Modify system settings** permission and automatically finishes
+   the originally requested action when you return after granting it.
+   If denied, nothing changes and preview remains available.
+5. The previous default can be restored in one tap when available.
+6. **More options & help** includes the optional name, compact WAV, sound
+   settings, and explanations. Clear the editing session or remove unused
+   Ring tones only after reviewing the in-app confirmation.
 
 Ring stores one editable source file privately between sessions; app recreation
 normally resumes the last selection. Long imports/conversions can be canceled.
@@ -103,7 +103,8 @@ cannot replace an earlier debug-signed APK in place. No key is included.
 
 ## Verification and release checklist
 - Standalone tests: WAV structure, 100,000 randomized clip boundaries,
-  compact resampling/downmix across 56 format combinations and job cancellation.
+  compact resampling/downmix across 56 format combinations, job cancellation, and
+  permission-return decision tests.
 - Android instrumentation: raw WAV trimming, AAC fixture encoding/decoding,
   saved-session recovery/clear, default ringtone assignment, duplicate reuse,
   undo, cleanup, activity launch.
@@ -111,6 +112,13 @@ cannot replace an earlier debug-signed APK in place. No key is included.
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound categories,
   contact-specific/custom settings, and signed upgrades.
+
+## Changes in 1.2.0
+Guided import, a clip editor that appears only when needed, duration presets,
+always-accessible preview and set buttons, optional settings with inline help,
+and automatic completion of the requested action after Android permission.
+The selected sound category and compact setting are remembered. No account
+or manual setup is required to preview or prepare a clip.
 
 ## Changes in 1.1.0
 Addresses the 25-item review with improved lifecycle, codec support, clipping

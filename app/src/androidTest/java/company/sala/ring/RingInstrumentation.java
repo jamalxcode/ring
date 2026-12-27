@@ -68,10 +68,36 @@ public final class RingInstrumentation extends Instrumentation {
                 check(ToneStore.same(c,before,RingtoneManager.getActualDefaultRingtoneUri(c,type)),"Previous ringtone restored");
                 check(ToneStore.removeUnused(c,new JobControl(30000))>=1,"Unused managed tone removed");
 
-                // Launch the real activity and exercise lifecycle recreation on an actual Android runtime.
+                // Launch the real activity with an empty session, check progressive disclosure,
+                // then relaunch with a saved clip and verify the editor is immediately usable.
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
-                runOnMainSync(a::finish);waitForIdleSync();
+                awaitText(a,"Choose an audio or video file to get started.");
+                runOnMainSync(()->{
+                    check(visibleText(a,"Choose audio or video"),"Import button visible");
+                    check(!visibleText(a,"2. Choose the clip"),"Editor hidden without audio");
+                    check(!visibleText(a,"Open Android sound settings"),"Optional controls hidden");
+                    findText(a.getWindow().getDecorView(),"More options & help").performClick();
+                    check(visibleText(a,"Open Android sound settings"),"Optional controls expand");
+                    findText(a.getWindow().getDecorView(),"Hide options & help").performClick();
+                    findText(a.getWindow().getDecorView(),"Import from a link").performClick();
+                    check(visibleText(a,"Paste link"),"Link controls expand");
+                    a.finish();
+                });
+                waitForIdleSync();
+                File restoredSource=sessions.create();
+                Files.copy(src.toPath(),restoredSource.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                sessions.save(new SessionStore.State(restoredSource,"Test.wav","Test",0,1000,1,0,false),true);
+                Activity restored=startActivitySync(launch);waitForIdleSync();
+                awaitText(restored,"Last clip restored. Preview it or set your sound.");
+                runOnMainSync(()->{
+                    check(visibleText(restored,"2. Choose the clip"),"Restored editor visible");
+                    check(visibleText(restored,"Preview"),"Preview visible");
+                    check(visibleText(restored,"Set ringtone"),"Set action visible");
+                    check(!visibleText(restored,"Sound name"),"Optional editing controls hidden");
+                    restored.finish();
+                });
+                waitForIdleSync();sessions.clear();
             }finally{src.delete();out.delete();encoded.delete();}
             results.putString("RING_TESTS","PASS");
             finish(Activity.RESULT_OK,results);
@@ -79,6 +105,26 @@ public final class RingInstrumentation extends Instrumentation {
             results.putString("RING_TESTS","FAIL");results.putString("stack",android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED,results);
         }
+    }
+    private static android.view.View findText(android.view.View view,String text){
+        if(view instanceof android.widget.TextView t&&text.contentEquals(t.getText()))return view;
+        if(view instanceof android.view.ViewGroup g){
+            for(int i=0;i<g.getChildCount();i++){android.view.View result=findText(g.getChildAt(i),text);if(result!=null)return result;}
+        }
+        return null;
+    }
+    private static boolean visibleText(Activity activity,String text){
+        android.view.View found=findText(activity.getWindow().getDecorView(),text);return found!=null&&found.isShown();
+    }
+    private void awaitText(Activity activity,String text)throws InterruptedException{
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+        boolean[] found={false};
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            runOnMainSync(()->found[0]=visibleText(activity,text));
+            if(found[0])return;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Expected UI text: "+text);
     }
     /** Nonmusical deterministic PCM test pattern encoded by the platform AAC codec. */
     private static void encodeFixture(File file)throws Exception{
