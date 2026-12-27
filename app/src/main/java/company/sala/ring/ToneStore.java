@@ -17,7 +17,8 @@ import java.util.Set;
 
 final class ToneStore {
     private static final String PENDING="pending_uri", PENDING_PREV="pending_previous",
-            PENDING_TYPE="pending_type", PENDING_HASH="pending_hash", PENDING_CREATED="pending_created";
+            PENDING_TYPE="pending_type", PENDING_HASH="pending_hash", PENDING_CREATED="pending_created",
+            PENDING_ATTEMPTED="pending_attempted";
     private static final int[] TYPES={RingtoneManager.TYPE_RINGTONE,RingtoneManager.TYPE_NOTIFICATION,RingtoneManager.TYPE_ALARM};
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("tones",Context.MODE_PRIVATE);}
     private static String encode(Uri uri){return uri==null?"":uri.toString();}
@@ -59,13 +60,18 @@ final class ToneStore {
                     .putString(p.getString(PENDING_HASH,""),uri.toString());
         } else if(uri!=null&&p.getBoolean(PENDING_CREATED,false)) {
             // Do not delete anything that has become a default elsewhere or a saved previous sound.
-            if(!protectedUris(c,p).stream().anyMatch(x->same(c,x,uri))) {
+            boolean attempted=p.getBoolean(PENDING_ATTEMPTED,false);
+            Uri previousUri=decode(p.getString(PENDING_PREV,""));
+            // If Android changed the setting to a URI we cannot identify, preserve the
+            // published file instead of risking deletion of a currently selected sound.
+            boolean ambiguous=attempted&&!same(c,actual,previousUri);
+            if(!ambiguous&&!protectedUris(c,p).stream().anyMatch(x->same(c,x,uri))) {
                 try{c.getContentResolver().delete(uri,null,null);}catch(RuntimeException ignored){
                     e.putString(p.getString(PENDING_HASH,""),uri.toString());
                 }
             } else e.putString(p.getString(PENDING_HASH,""),uri.toString());
         }
-        commit(e.remove(PENDING).remove(PENDING_PREV).remove(PENDING_TYPE).remove(PENDING_HASH).remove(PENDING_CREATED));
+        commit(e.remove(PENDING).remove(PENDING_PREV).remove(PENDING_TYPE).remove(PENDING_HASH).remove(PENDING_CREATED).remove(PENDING_ATTEMPTED));
     }
 
     private static Set<Uri> protectedUris(Context c,SharedPreferences p){
@@ -123,7 +129,7 @@ final class ToneStore {
             }
             // Persist recovery record before any publication or default change.
             commit(p.edit().putString(PENDING,uri.toString()).putString(PENDING_PREV,encode(before))
-                    .putInt(PENDING_TYPE,type).putString(PENDING_HASH,key).putBoolean(PENDING_CREATED,created));
+                    .putInt(PENDING_TYPE,type).putString(PENDING_HASH,key).putBoolean(PENDING_CREATED,created).putBoolean(PENDING_ATTEMPTED,false));
             journal=true;
             if(created){
                 try(InputStream in=new FileInputStream(wav);OutputStream out=r.openOutputStream(uri)){
@@ -141,6 +147,7 @@ final class ToneStore {
             before=RingtoneManager.getActualDefaultRingtoneUri(c,type);
             commit(p.edit().putString(PENDING_PREV,encode(before)));
             job.beginCommit();
+            commit(p.edit().putBoolean(PENDING_ATTEMPTED,true));
             RingtoneManager.setActualDefaultRingtoneUri(c,type,uri);
             if(!same(c,RingtoneManager.getActualDefaultRingtoneUri(c,type),uri))
                 throw new IOException("Android did not confirm the default ringtone. Check system sound settings.");

@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
     private String sourceTitle="";
     private List<AudioEngine.Track> tracks=java.util.Collections.emptyList();
     private long durationMs;
-    private boolean busy,updating,destroyed,foreground;
+    private boolean busy,updating,destroyed,foreground,waitingLink;
     private JobControl active;
     private Runnable timeout;
     private MediaPlayer player;
@@ -233,7 +233,10 @@ public final class MainActivity extends Activity {
         JobControl job=begin("Restoring session…");if(job==null)return;
         WORKER.execute(()->{
             try{
-                ToneStore.recover(getApplicationContext());
+                String recoveryWarning="";
+                try{ToneStore.recover(getApplicationContext());}
+                catch(Exception e){recoveryWarning=" Sound recovery is pending; check settings before changing sounds.";}
+                final String warning=recoveryWarning;
                 sessions.cleanup();File[] cache=getCacheDir().listFiles();
                 if(cache!=null)for(File f:cache)if(f.isFile()&&(f.getName().startsWith("clip-")||f.getName().startsWith("source-")))f.delete();
                 SessionStore.State state=sessions.load();
@@ -243,7 +246,7 @@ public final class MainActivity extends Activity {
                     try{
                         job.check();
                         if(state!=null)adopt(new Imported(state.file(),state.sourceTitle(),restored),state);
-                        finish(job,state==null?"Ready to import.":"Previous editing session restored.");
+                        finish(job,(state==null?"Ready to import.":"Previous editing session restored.")+warning);
                     }catch(Exception e){fail(job,"Session",e);}
                 });
             }catch(Exception e){fail(job,"Session recovery",e);}
@@ -288,7 +291,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseFile(){
-        stopPreview(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
+        waitingLink=false;stopPreview(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});
         try{startActivityForResult(i,PICK);}catch(Exception e){message("No file picker is available.");}
     }
@@ -323,16 +326,17 @@ public final class MainActivity extends Activity {
     private void queueShare(Share share){
         if(shares.size()>=4){Toast.makeText(this,"Import queue full. Share again after the current operation.",Toast.LENGTH_LONG).show();return;}
         shares.addLast(share);
-        if(busy){Toast.makeText(this,"Shared item queued.",Toast.LENGTH_SHORT).show();}else drainShares();
+        if(busy||waitingLink){Toast.makeText(this,"Shared item queued.",Toast.LENGTH_SHORT).show();}else drainShares();
     }
     private void drainShares(){
-        if(busy||destroyed||!foreground||shares.isEmpty())return;
+        if(busy||destroyed||!foreground||waitingLink||shares.isEmpty())return;
         Share s=shares.removeFirst();
         if(s.uri()!=null)importUri(s.uri());
-        else {link.setText(s.link());message("Link received. Tap Use link.");if(!shares.isEmpty())Toast.makeText(this,"More shared items are queued until you use this link.",Toast.LENGTH_LONG).show();}
+        else {waitingLink=true;link.setText(s.link());message("Link received. Tap Use link.");if(!shares.isEmpty())Toast.makeText(this,"More shared items are queued until you use this link.",Toast.LENGTH_LONG).show();}
     }
     private void useLink(){
         String value=extractLink(link.getText().toString().trim());
+        waitingLink=false;
         if(value.isEmpty()){message("Paste a valid HTTPS link first.");return;}
         if(MediaImport.isYouTube(value)){
             new AlertDialog.Builder(this).setTitle("Use your own YouTube upload")

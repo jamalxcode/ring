@@ -99,7 +99,7 @@ public final class RingInstrumentation extends Instrumentation {
                     int index=codec.dequeueInputBuffer(10000);
                     if(index>=0){
                         ByteBuffer b=codec.getInputBuffer(index);if(b==null)throw new java.io.IOException("Missing AAC input");
-                        b.clear().order(ByteOrder.LITTLE_ENDIAN);
+                        b.clear();b.order(ByteOrder.LITTLE_ENDIAN);
                         int frames=Math.min(Math.min(b.remaining()/2,1024),144000-sent);
                         long pts=sent*1000000L/48000;
                         if(frames==0){codec.queueInputBuffer(index,0,0,pts,MediaCodec.BUFFER_FLAG_END_OF_STREAM);inputDone=true;}
