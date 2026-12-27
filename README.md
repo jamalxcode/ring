@@ -1,10 +1,10 @@
-# Ring 2.1.0 (development)
+# Ring 2.1.0
 
-**[Download Ring 2.0.1 APK for Android](https://github.com/jamalxcode/ring/releases/download/v2.0.1-test/Ring-2.0.1-test.apk)**
+**[Download Ring 2.1.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk)**
 
-[Release page](https://github.com/jamalxcode/ring/releases/tag/v2.0.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.0.1-test/Ring-2.0.1-test.apk.sha256)
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.1.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-source.tar.gz)
 
-The link above is the previously verified 2.0.1 test build; a 2.1.0 APK has not yet been published. Tap the download link on your Android phone, open the downloaded APK, and allow installation from your browser if Android prompts you. No GitHub login or ZIP extraction is required. This is a debug-signed test build. An older installation signed using a different key may need to be removed first; removing it may delete its private editing session. The release is published from a successful build and emulator test run.
+Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live permitted-source imports have not yet been verified end to end. The release passed compilation, lint, unit tests and Android emulator instrumentation.
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
