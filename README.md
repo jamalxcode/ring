@@ -1,4 +1,4 @@
-# Ring 2.0.0
+# Ring 2.0.1
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
@@ -149,6 +149,10 @@ Locally, provide the password/alias environment variables plus
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
+
+## Changes in 2.0.1
+New blue music-to-Android launcher icon, including adaptive and density-specific assets.
+App functionality is unchanged.
 
 ## Changes in 2.0.0
 Implements the guided home/editor/success/library experience, on-device measured
