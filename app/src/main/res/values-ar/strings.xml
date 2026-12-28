@@ -1,9 +1,9 @@
 <resources>
     <string name="app_name">Ring</string>
     <string name="home_title">أنشئ نغمة رنين</string>
-    <string name="home_intro">ابحث عن صوت في YouTube أو اختر ملفًا أو الصق رابطًا.</string>
+
     <string name="choose_file">اختر أغنية أو فيديو</string>
-    <string name="choose_hint">من هاتفك أو ملفاتك السحابية</string>
+
     <string name="paste_link">الصق رابطًا</string>
     <string name="link_hint">رابط الوسائط الخاصة بك</string>
     <string name="use_link">متابعة</string>
@@ -19,7 +19,7 @@
     <string name="analysed">اسحب المنطقة البنفسجية أو حوافها لاختيار المقطع.</string>
     <string name="sampled">عرض للأجزاء التي تم أخذ عينات منها. المناطق الفارغة لم تُحلَّل.</string>
     <string name="analysis_unavailable">لا يتوفر الشكل الموجي. لا يزال بإمكانك الاستماع والقص.</string>
-    <string name="suggestions">مقاطع مقترحة</string>
+
     <string name="suggestion">%1$s · %2$s</string>
     <string name="recommended">مقترح</string>
     <string name="alternative">الخيار %1$d</string>
@@ -83,11 +83,9 @@
     <string name="privacy">لا حساب أو إعلانات خاصة بـ Ring أو تحويل سحابي. يعدّل Ring نسخة خاصة على هاتفك دون تغيير الأصل. ينتقل بحث YouTube إلى موقعه، ويبقى سجل البحث على الهاتف.</string>
     <string name="limits">ملفات صوت أو فيديو حتى 250 ميغابايت، ومقاطع حتى 60 ثانية. لا يمكن فتح بعض الملفات المشفرة أو غير المدعومة.</string>
     <string name="settings_title">الإعدادات والمساعدة</string>
-    <string name="remove_unused">إزالة أصوات Ring غير المستخدمة</string>
-    <string name="remove_warning">سيحتفظ Ring بالأصوات الافتراضية وأصوات التراجع. قد تظل جهات اتصال أو منبّهات أو تطبيقات تستخدم ملفًا محذوفًا.</string>
-    <string name="remove">إزالة</string>
+
     <string name="cancel">إلغاء</string>
-    <string name="done">تم</string>
+
     <string name="not_now">ليس الآن</string>
     <string name="ok">حسنًا</string>
     <string name="details">التفاصيل</string>
@@ -217,8 +215,7 @@
     <string name="search_web_timeout">يستغرق YouTube وقتاً طويلاً. أعد المحاولة أو افتحه في المتصفح.</string>
     <string name="search_browser_help">في المتصفح، شارك رابط فيديو مسموح به مع Ring، أو انسخه والصقه هنا.</string>
     <string name="search_browser_error">تعذر فتح الرابط في المتصفح. ارجع أو أعد البحث.</string>
-    <string name="search_all">عرض كل عمليات البحث الأخيرة</string>
-    <string name="search_fewer">عرض عمليات بحث أقل</string>
+
     <string name="session_invalid">تعذر فتح ملف التحرير السابق. اختر ملفًا جديدًا للمتابعة.</string>
     <string name="history_action">سجل البحث</string>
     <string name="whole_clip">المقطع كاملاً</string>
@@ -239,7 +236,9 @@
     <string name="processing_audio">جارٍ معالجة الصوت…</string>
     <string name="inspecting_audio">جارٍ التحقق من صيغة الصوت…</string>
     <string name="saving_sound">جارٍ حفظ الصوت وتعيينه…</string>
-    <string name="quick_first_dynamic">استخدم أول %1$d ثانية</string>
+
     <string name="search_other_options">المزيد</string>
     <string name="search_back_to_ring">العودة إلى Ring</string>
+    <string name="quick_first_short">استخدم أول 3 ثوانٍ</string>
+    <string name="review_summary">%1$s\n\n%2$s</string>
 </resources>

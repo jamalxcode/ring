@@ -1,9 +1,9 @@
 <resources>
     <string name="app_name">Ring</string>
     <string name="home_title">Make a ringtone</string>
-    <string name="home_intro">Find audio on YouTube, choose a file, or paste a link.</string>
+
     <string name="choose_file">Choose a song or video</string>
-    <string name="choose_hint">From your phone or cloud files</string>
+
     <string name="paste_link">Paste a link</string>
     <string name="link_hint">Your own media link</string>
     <string name="use_link">Continue</string>
@@ -19,7 +19,7 @@
     <string name="analysed">Drag the purple area or its edges to choose a clip.</string>
     <string name="sampled">Preview of sampled parts of this long file. Blank areas were not analysed.</string>
     <string name="analysis_unavailable">Waveform unavailable. You can still listen and trim using the controls.</string>
-    <string name="suggestions">Suggested clips</string>
+
     <string name="suggestion">%1$s · %2$s</string>
     <string name="recommended">Recommended</string>
     <string name="alternative">Option %1$d</string>
@@ -79,11 +79,9 @@
     <string name="privacy">No Ring account, ads or cloud conversion. Ring edits a private copy; your original stays unchanged. Explicit YouTube searches connect to its website; recent searches stay on your phone.</string>
     <string name="limits">Audio or video files up to 250 MB; clips up to 60 seconds. Some encrypted or unsupported files cannot be opened.</string>
     <string name="settings_title">Settings &amp; help</string>
-    <string name="remove_unused">Remove unused Ring sounds</string>
-    <string name="remove_warning">Ring will keep system defaults and undo sounds. Other manually assigned contacts, alarms or apps might still use a deleted file.</string>
-    <string name="remove">Remove</string>
+
     <string name="cancel">Cancel</string>
-    <string name="done">Done</string>
+
     <string name="not_now">Not now</string>
     <string name="ok">OK</string>
     <string name="details">Details</string>
@@ -209,8 +207,7 @@
     <string name="search_web_timeout">YouTube is taking too long. Retry or open YouTube in your browser.</string>
     <string name="search_browser_help">In your browser, share a permitted video link with Ring, or copy it and paste it here.</string>
     <string name="search_browser_error">No browser could open this link. Go back or retry search.</string>
-    <string name="search_all">Show all recent searches</string>
-    <string name="search_fewer">Show fewer searches</string>
+
     <string name="session_invalid">The previous editing file could not be opened. Choose a new file to continue.</string>
     <string name="history_action">Search history</string>
     <string name="whole_clip">Whole clip</string>
@@ -231,7 +228,9 @@
     <string name="processing_audio">Processing audio…</string>
     <string name="inspecting_audio">Checking the audio format…</string>
     <string name="saving_sound">Saving and setting your sound…</string>
-    <string name="quick_first_dynamic">Use first %1$d seconds</string>
+
     <string name="search_other_options">More</string>
     <string name="search_back_to_ring">Back to Ring</string>
+    <string name="quick_first_short">Use first 3 seconds</string>
+    <string name="review_summary">%1$s\n\n%2$s</string>
 </resources>

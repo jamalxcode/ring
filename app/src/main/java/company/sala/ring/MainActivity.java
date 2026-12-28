@@ -47,7 +47,7 @@ public final class MainActivity extends Activity {
     private final ArrayDeque<Share> shares=new ArrayDeque<>();
     private final int[] categories={RingtoneManager.TYPE_RINGTONE,RingtoneManager.TYPE_NOTIFICATION,RingtoneManager.TYPE_ALARM};
     private Page page=Page.HOME,returnPage=Page.HOME,initialPage=Page.HOME;
-    private LinearLayout home,editor,success,library,settings,linkPanel,advancedPanel,trackPanel,suggestBox,libraryItems,actions,editorBody,editorLeft,editorRight,homeTools,audioOptions,storageOptions,recoveryActions;
+    private LinearLayout home,editor,success,library,settings,linkPanel,advancedPanel,trackPanel,suggestBox,libraryItems,actions,editorBody,editorLeft,editorRight,editorChoice,homeTools,audioOptions,storageOptions,recoveryActions;
     private ScrollView scroll;
     private EditText link,name,searchInput;
     private LinearLayout searchSuggestions;
@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
     private int externalRequest;
     private AlertDialog linkDialog;
     private String confirmLink,restoredLinkConfirmation;
-    private TextView sourceLabel,segmentLabel,status,waveHint,sourceTime,volumeLabel,successBody,libraryHeading;
+    private TextView editorTitle,sourceLabel,segmentLabel,status,waveHint,sourceTime,volumeLabel,successBody,libraryHeading;
     private SeekBar start,length,gain;
     private ProgressBar progress;
     private Button back,homeChoose,continueClip,linkToggle,advancedToggle,preview,install,minus,plus,cancel,details,original,startHere,quick,test,undo,editAgain,audioToggle,storageToggle,retryAction,recoveryFile;
@@ -151,6 +151,7 @@ public final class MainActivity extends Activity {
     private void heading(LinearLayout parent,int id){add(parent,text(t(id),26,TEXT,true),2);}
     private void help(LinearLayout parent,int id){add(parent,text(t(id),14,MUTED,false),5);}
     private LinearLayout group(LinearLayout parent){LinearLayout box=column();box.setBackground(rounded(CARD,20));box.setPadding(dp(16),dp(15),dp(16),dp(16));add(parent,box,13);return box;}
+    private LinearLayout compactGroup(LinearLayout parent){LinearLayout box=column();box.setBackground(rounded(CARD,16));box.setPadding(dp(12),dp(10),dp(12),dp(10));add(parent,box,7);return box;}
     private Button button(int title,boolean primary,Runnable action){return buttonText(t(title),primary,action);}
     private Button buttonText(String title,boolean primary,Runnable action){
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setPadding(dp(8),dp(4),dp(8),dp(4));b.setTextColor(primary?BG:TEXT);
@@ -175,7 +176,7 @@ public final class MainActivity extends Activity {
             for(int i=0;i<getChildCount();i++){
                 View v=getChildAt(i);LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)v.getLayoutParams();
                 int w=stack?-1:0;float weight=stack?0:1;int margin=visible>0?dp(6):0;
-                lp.width=w;lp.weight=weight;lp.height=-2;lp.topMargin=stack?margin:0;lp.setMarginStart(stack?0:margin);
+                lp.width=w;lp.weight=weight;lp.height=-2;lp.topMargin=stack?margin:0;lp.setMarginStart(stack?0:margin);lp.setMarginEnd(0);lp.resolveLayoutDirection(getLayoutDirection());
                 if(v.getVisibility()!=GONE)visible++;
             }
             super.onMeasure(widthSpec,heightSpec);
@@ -186,10 +187,14 @@ public final class MainActivity extends Activity {
     }
     private void adaptEditor(int width){
         if(editorBody==null||width<=0)return;
-        boolean wide=width>=dp(570)&&getResources().getConfiguration().fontScale<=1.3f;
+        boolean wide=width>=dp(520)&&getResources().getConfiguration().fontScale<=1.3f;
         int orientation=wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL;
         if(editorBody.getOrientation()!=orientation||editorLeft.getLayoutParams()==null){
             editorBody.setOrientation(orientation);
+            // In landscape the destination belongs above the right-hand controls, not above both columns.
+            if(wide&&editorChoice.getParent()==editor){editor.removeView(editorChoice);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);editorRight.addView(editorChoice,0,lp);}
+            else if(!wide&&editorChoice.getParent()==editorRight){editorRight.removeView(editorChoice);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(7);editor.addView(editorChoice,2,lp);}
+            editorTitle.setTextSize(wide?19:22);android.view.ViewGroup.LayoutParams wave=waveform.getLayoutParams();wave.height=dp(wide?90:108);waveform.setLayoutParams(wave);
             for(LinearLayout panel:new LinearLayout[]{editorLeft,editorRight}){
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1:0);
                 if(panel==editorRight&&wide)lp.setMarginStart(dp(12));panel.setLayoutParams(lp);
@@ -218,7 +223,7 @@ public final class MainActivity extends Activity {
         back=button(R.string.back,false,this::navigateBack);header.addView(back,new LinearLayout.LayoutParams(-2,-2));
         TextView brand=text(t(R.string.app_name),31,TEXT,true);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.setMarginStart(dp(10));header.addView(brand,bp);shell.addView(header);
         scroll=new ScrollView(this);scroll.setFillViewport(true);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout root=column();root.setPadding(dp(18),dp(12),dp(18),dp(20));scroll.addView(root);
+        LinearLayout root=column();root.setPadding(dp(16),dp(7),dp(16),dp(16));scroll.addView(root);
         home=column();editor=column();success=column();library=column();settings=column();
         for(LinearLayout panel:new LinearLayout[]{home,editor,success,library,settings})add(root,panel,0);
 
@@ -252,9 +257,9 @@ public final class MainActivity extends Activity {
         add(home,searchSuggestions,8);
         setLinksOpen(linksOpen);
 
-        heading(editor,R.string.editor_title);
-        sourceLabel=text("",15,MUTED,true);add(editor,sourceLabel,6);
-        LinearLayout choice=group(editor);add(choice,text(t(R.string.where),16,TEXT,true),0);
+        editorTitle=text(t(R.string.editor_title),22,TEXT,true);add(editor,editorTitle,0);
+        sourceLabel=text("",13,MUTED,true);sourceLabel.setMaxLines(2);sourceLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);add(editor,sourceLabel,2);
+        LinearLayout choice=compactGroup(editor);editorChoice=choice;add(choice,text(t(R.string.where),16,TEXT,true),0);
         categoryButtons=new Button[]{button(R.string.calls,false,()->selectCategory(0,true)),button(R.string.notifications,false,()->selectCategory(1,true)),button(R.string.alarms,false,()->selectCategory(2,true))};
         for(Button type:categoryButtons){type.setTextSize(14);type.setPadding(dp(4),dp(4),dp(4),dp(4));}
         ResponsiveRow categoryRow=rowButtons(choice,categoryButtons);
@@ -271,21 +276,23 @@ public final class MainActivity extends Activity {
         editorBody=new LinearLayout(this);editorBody.setOrientation(LinearLayout.VERTICAL);add(editor,editorBody,0);
         editorLeft=column();editorRight=column();editorBody.addView(editorLeft,new LinearLayout.LayoutParams(-1,-2));editorBody.addView(editorRight,new LinearLayout.LayoutParams(-1,-2));
         editorBody.addOnLayoutChangeListener((v,l,top,right,bottom,ol,ot,orr,ob)->{if(right-l!=orr-ol)adaptEditor(right-l);});
-        LinearLayout waveCard=group(editorLeft);
-        waveform=new WaveformView(this);controls.add(waveform);waveCard.addView(waveform,new LinearLayout.LayoutParams(-1,dp(132)));
+        LinearLayout waveCard=compactGroup(editorLeft);
+        waveform=new WaveformView(this);controls.add(waveform);waveCard.addView(waveform,new LinearLayout.LayoutParams(-1,dp(108)));
         waveform.setListener((from,len,finished)->{
             if(!isEditing())return;selectionTouched=true;applyRange(from,len,true);if(finished)saveSession(false);
         });
         segmentLabel=text("",16,PURPLE,true);add(waveCard,segmentLabel,4);waveHint=text(t(R.string.analyse),13,MUTED,false);add(waveCard,waveHint,4);
         sourceTime=text("",14,MUTED,false);add(waveCard,sourceTime,4);
         original=button(R.string.listen_original,false,this::toggleOriginal);
-        startHere=button(R.string.start_here,false,this::usePlaybackPosition);rowButtons(waveCard,original,startHere);
-        LinearLayout clipControls=group(editorRight);
+        startHere=button(R.string.start_here,false,this::usePlaybackPosition);
+        LinearLayout clipControls=compactGroup(editorRight);
         add(clipControls,text(t(R.string.duration),15,MUTED,true),0);
         presetButtons=new Button[4];for(int i=0;i<presetButtons.length;i++){
             final int index=i;presetButtons[i]=buttonText("",false,()->{int[] choices=ClipPresets.choices(category,durationMs);if(index<choices.length){int seconds=choices[index];if(seconds==0){selectionTouched=true;applyRange(0,durationMs,true);}else setLength(seconds);}});
         }
-        rowButtons(clipControls,presetButtons[0],presetButtons[1]);rowButtons(clipControls,presetButtons[2],presetButtons[3]);
+        for(Button b:presetButtons){b.setTextSize(14);b.setPadding(dp(3),dp(4),dp(3),dp(4));}
+        rowButtons(clipControls,presetButtons);
+        rowButtons(clipControls,original,startHere);
         quick=button(R.string.quick_first,true,this::quickClip);add(clipControls,quick,4);
         suggestBox=column();add(clipControls,suggestBox,2);
         help(clipControls,R.string.category_help);
@@ -502,7 +509,7 @@ public final class MainActivity extends Activity {
     }
     private void refreshQuick(){
         if(quick==null)return;
-        quick.setText(analysisResult!=null&&analysisResult.suggestions().length>0?t(R.string.quick):durationMs<=ClipPresets.defaultSeconds(category)*1000L?t(R.string.quick_short):t(R.string.quick_first_dynamic,ClipPresets.defaultSeconds(category)));
+        quick.setText(analysisResult!=null&&analysisResult.suggestions().length>0?t(R.string.quick):durationMs<=ClipPresets.defaultSeconds(category)*1000L?t(R.string.quick_short):t(category==1?R.string.quick_first_short:R.string.quick_first));
     }
     private void renderSuggestions(){
         clearSuggestions();if(analysisResult==null||analysisResult.suggestions().length<2)return;
@@ -917,7 +924,8 @@ public final class MainActivity extends Activity {
     private Button libraryButton(int label,Runnable action){Button b=button(label,false,action);libraryControls.add(b);return b;}
     private void renderLibrary(List<ToneStore.SavedTone> tones){
         controls.removeAll(libraryControls);libraryControls.clear();libraryRows.clear();libraryItems.removeAllViews();
-        libraryHeading.setText((tones.isEmpty()?t(R.string.library_empty):t(R.string.library_count,tones.size()))+(reviewingSounds?"\n\n"+t(R.string.review_warning):""));
+        String heading=tones.isEmpty()?t(R.string.library_empty):t(R.string.library_count,tones.size());
+        libraryHeading.setText(reviewingSounds?t(R.string.review_summary,heading,t(R.string.review_warning)):heading);
         for(ToneStore.SavedTone tone:tones){
             LinearLayout row=group(libraryItems);add(row,text(tone.title(),19,TEXT,true),0);add(row,text(soundName(tone.type())+(tone.current()?" · "+t(R.string.current_default):""),14,MUTED,false),3);
             Button play=libraryButton(R.string.preview,()->{

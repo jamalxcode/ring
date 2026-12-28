@@ -284,6 +284,17 @@ public final class RingInstrumentation extends Instrumentation {
                 runOnMainSync(()->findText(historyHome.getWindow().getDecorView(),"Review saved sounds").performClick());
                 awaitText(historyHome,c.getString(R.string.library_empty)+"\n\n"+c.getString(R.string.review_warning));capture("07-review-sounds");
                 runOnMainSync(historyHome::finish);waitForIdleSync();
+                File landscapeSource=sessions.create();Files.copy(src.toPath(),landscapeSource.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                sessions.save(new SessionStore.State(landscapeSource,"Landscape.wav","Landscape",0,0,3,1,false,true,true,0),true);
+                Activity landscape=startActivitySync(launch);awaitText(landscape,"Your last clip is ready.");
+                runOnMainSync(()->findText(landscape.getWindow().getDecorView(),"Continue last clip").performClick());waitForIdleSync();
+                runOnMainSync(()->landscape.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));Thread.sleep(1500);waitForIdleSync();
+                runOnMainSync(()->{
+                    WaveformView wave=findWave(landscape.getWindow().getDecorView());android.graphics.Rect rect=new android.graphics.Rect();
+                    check(wave!=null&&wave.getGlobalVisibleRect(rect)&&rect.height()>=wave.getHeight()/2,"Waveform remains visible in landscape without scrolling");
+                    check(visibleText(landscape,"Set notification"),"Landscape keeps the selected sound type");
+                });capture("08-landscape-waveform");
+                runOnMainSync(()->landscape.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));Thread.sleep(900);runOnMainSync(landscape::finish);waitForIdleSync();sessions.clear();
             }finally{src.delete();out.delete();encoded.delete();}
             results.putString("RING_TESTS","PASS");
             finish(Activity.RESULT_OK,results);
@@ -299,7 +310,7 @@ public final class RingInstrumentation extends Instrumentation {
         try{java.lang.reflect.Field f=MainActivity.class.getDeclaredField("categoryPicker");f.setAccessible(true);android.widget.Spinner spinner=(android.widget.Spinner)f.get(a);check(spinner.isShown(),"Responsive category selector visible");spinner.setSelection(index);spinner.getOnItemSelectedListener().onItemSelected(spinner,null,index,index);}catch(ReflectiveOperationException e){throw new AssertionError(e);}
     }
     private void capture(String label){
-        try{android.graphics.Bitmap screenshot=getUiAutomation().takeScreenshot();if(screenshot==null)return;
+        try{waitForIdleSync();Thread.sleep(350);android.graphics.Bitmap screenshot=getUiAutomation().takeScreenshot();if(screenshot==null)return;
             File dir=new File(getTargetContext().getFilesDir(),"ux-audit");dir.mkdirs();
             try(java.io.OutputStream out=new java.io.FileOutputStream(new File(dir,label+".png"))){screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}finally{screenshot.recycle();}
         }catch(Exception ignored){/* screenshot availability must not affect core functional tests */}
