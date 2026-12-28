@@ -1,14 +1,15 @@
 # Ring 2.2.0
 
-**[Download latest published Ring 2.1.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk)**
+**[Download Ring 2.2.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk)**
 
-[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.1.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-source.tar.gz)
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.2.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-source.tar.gz)
 
-Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live permitted-source imports have not yet been verified end to end. The release passed compilation, lint, unit tests and Android emulator instrumentation.
+Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint, unit tests and Android emulator instrumentation.
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
-the device, without accounts, ads or a conversion service.
+the device, without a Ring account, Ring advertising or a conversion service. The embedded
+YouTube website may display its own content and consent prompts.
 
 ## Make a ringtone
 1. Type a song or artist in Ring and tap **Search YouTube** (or the keyboard
@@ -148,8 +149,10 @@ Locally, provide the password/alias environment variables plus
 - Native Java/Android APIs plus pinned youtubedl-android and FFmpeg 0.18.1
   for explicitly confirmed permitted YouTube imports. The dependency is a
   prerelease, and upstream YouTube changes may require a future Ring update.
-- Internet is used only for user-confirmed authorized link imports; no conversion
-  service or Ring server. The media provider receives the usual network request.
+- Internet is used for explicit YouTube searches and user-confirmed authorized
+  link imports. No conversion service or Ring server. The website or media
+  provider receives the usual network request; local suggestions and search
+  history do not require a separate online service.
 - Android's document picker grants access to chosen files only.
 - Private imported media persists solely to recover the last editing session.
   Discard the editing copy in More options without deleting its original.
