@@ -87,7 +87,7 @@ final class WaveformView extends View {
                 else performClick();
                 getParent().requestDisallowInterceptTouchEvent(false);return true;
             case MotionEvent.ACTION_CANCEL:
-                listener.change(start,selected,true);getParent().requestDisallowInterceptTouchEvent(false);return true;
+                listener.change(initialStart,initialLength,true);getParent().requestDisallowInterceptTouchEvent(false);return true;
             default:return true;
         }
     }

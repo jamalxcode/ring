@@ -28,6 +28,11 @@ public final class YouTubeLinkTest {
         invalid("https://www.youtube.com/watch?v=AbCdEf012_%2D");
         invalid("--help");
         invalid("");
+        if(!"https://www.youtube.com/watch?v=abcdefghijk".equals(LinkText.extract("Watch (https://youtu.be/abcdefghijk).")))
+            throw new AssertionError("Shared link punctuation");
+        if(!"https://example.com/my-file.wav?a=1,2".equals(LinkText.extract("Audio https://example.com/my-file.wav?a=1,2")))
+            throw new AssertionError("Direct URL preserved");
+        if(!LinkText.extract("https://example.com/"+"x".repeat(4097)).isEmpty())throw new AssertionError("Oversize link");
         System.out.println("YouTube URL normalization tests passed");
     }
 }

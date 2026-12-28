@@ -1,6 +1,6 @@
-# Ring 2.2.0
+# Ring 2.2.1
 
-**[Download Ring 2.2.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk)**
+**[Download latest published Ring 2.2.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk)**
 
 [Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.2.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-source.tar.gz)
 
@@ -14,7 +14,9 @@ YouTube website may display its own content and consent prompts.
 ## Make a ringtone
 1. Type a song or artist in Ring and tap **Search YouTube** (or the keyboard
    search key). Recently used queries appear below the search field; matching
-   suggestions appear as you type. Tap a result in the official YouTube mobile
+   suggestions appear as you type. Use **Show all recent searches** to see
+   more than four results. A stalled or failed website offers **Retry search**.
+   Tap a result in the official YouTube mobile
    site within Ring, or **Use this video** if its video page opens.
    Ring presents the permitted-import confirmation automatically. If YouTube
    cannot load in the app, use **Browser** or paste a link. You can also choose
@@ -100,7 +102,11 @@ In GitHub, open **Actions > Build Android APK**. Download and unzip
 the **Ring-debug-apk** artifact after the build job succeeds.
 The separate emulator test job exercises Android's decoder, audio analysis,
 session storage, default ringtone assignment, deduplication, library operations,
-undo and the guided Android UI. It does not replace physical-device testing.
+undo and the guided Android UI. Regression tests also exercise synthetic
+file-picker imports, malformed WAVs, all three system sound categories, URL
+navigation rules, returning from search without downloading external media,
+and recovery of invalid local editing sessions. It does not replace live
+YouTube website and physical-device testing.
 
 Locally use JDK 17, Android SDK 35/build tools 35.0.0, and Gradle 8.10.2:
 

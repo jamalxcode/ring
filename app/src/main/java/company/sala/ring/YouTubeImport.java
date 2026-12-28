@@ -36,7 +36,7 @@ final class YouTubeImport {
         String processId = "ring-" + UUID.randomUUID();
         AtomicBoolean running = new AtomicBoolean(true);
         AtomicReference<String> exceeded = new AtomicReference<>();
-        Runnable stop = () -> engine.destroyProcessById(processId);
+        Runnable stop = () -> {try{engine.destroyProcessById(processId);}catch(RuntimeException ignored){}};
         Thread watchdog = new Thread(() -> {
             while (running.get()) {
                 try {
@@ -103,8 +103,14 @@ final class YouTubeImport {
         if (contents != null) for (File item : contents) total += item.isDirectory() ? totalSize(item) : item.length();
         return total;
     }
+    /** Called only by the serial import worker at startup, before a new import. */
+    static void cleanupAbandoned(Context context){
+        File[] entries=context.getCacheDir().listFiles();
+        if(entries!=null)for(File entry:entries)
+            if(entry.getName().startsWith("ring-yt-"))remove(entry);
+    }
     private static void remove(File file) {
-        if (file.isDirectory()) {
+        if (file.isDirectory()&&!Files.isSymbolicLink(file.toPath())) {
             File[] contents = file.listFiles();
             if (contents != null) for (File item : contents) remove(item);
         }

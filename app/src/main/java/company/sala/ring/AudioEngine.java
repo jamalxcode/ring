@@ -27,12 +27,19 @@ final class AudioEngine {
         MediaExtractor ex = new MediaExtractor();
         long fallback = -1;
         try {
-            ex.setDataSource(source.getAbsolutePath());
+            job.check();ex.setDataSource(source.getAbsolutePath());
             for(int i=0;i<ex.getTrackCount();i++) {
                 job.check();
                 MediaFormat f=ex.getTrackFormat(i);
                 String mime=f.getString(MediaFormat.KEY_MIME);
                 if(mime==null || !mime.startsWith("audio/")) continue;
+                int channels=f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?f.getInteger(MediaFormat.KEY_CHANNEL_COUNT):0;
+                int rate=f.containsKey(MediaFormat.KEY_SAMPLE_RATE)?f.getInteger(MediaFormat.KEY_SAMPLE_RATE):0;
+                if(channels<1||channels>8||rate<8000||rate>192000)continue;
+                if("audio/raw".equals(mime)){
+                    int encoding=f.containsKey(MediaFormat.KEY_PCM_ENCODING)?f.getInteger(MediaFormat.KEY_PCM_ENCODING):AudioFormat.ENCODING_PCM_16BIT;
+                    if(encoding!=PcmProcessor.PCM_16&&encoding!=PcmProcessor.PCM_8&&encoding!=PcmProcessor.PCM_FLOAT)continue;
+                }else if(new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).findDecoderForFormat(f)==null)continue;
                 long ms=f.containsKey(MediaFormat.KEY_DURATION)?f.getLong(MediaFormat.KEY_DURATION)/1000L:0;
                 if(ms<=0) {
                     if(fallback<0) fallback=containerDuration(source);
@@ -41,10 +48,10 @@ final class AudioEngine {
                 if(ms<=0 || ms>8*60*60*1000L) continue;
                 String lang=f.getString(MediaFormat.KEY_LANGUAGE);
                 tracks.add(new Track(i,mime,ms,lang==null?"":lang,
-                        f.containsKey(MediaFormat.KEY_CHANNEL_COUNT)?f.getInteger(MediaFormat.KEY_CHANNEL_COUNT):0));
+                        channels));
             }
         } finally { ex.release(); }
-        if(tracks.isEmpty()) throw new IOException("No supported audio track with a duration under 8 hours.");
+        job.check();if(tracks.isEmpty()) throw new IOException("No supported audio track with a duration under 8 hours.");
         return tracks;
     }
 

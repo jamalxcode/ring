@@ -73,7 +73,7 @@
     <string name="restore">Restore previous %1$s</string>
     <string name="android_settings">Open Android sound settings</string>
     <string name="sound_settings_help">Preview uses media volume. Testing the installed sound uses its system audio category and respects your phone settings.</string>
-    <string name="privacy">No account, ads or cloud conversion. Ring edits a private copy on your device. Your original stays unchanged.</string>
+    <string name="privacy">No Ring account, ads or cloud conversion. Ring edits a private copy; your original stays unchanged. Explicit YouTube searches connect to its website; recent searches stay on your phone.</string>
     <string name="limits">Audio or video files up to 250 MB; clips up to 60 seconds. Some encrypted or unsupported files cannot be opened.</string>
     <string name="settings_title">Settings &amp; help</string>
     <string name="remove_unused">Remove unused Ring sounds</string>
@@ -200,4 +200,11 @@
     <string name="search_external_hint">This link is outside YouTube. Use Browser if needed.</string>
     <string name="search_web_error">YouTube could not load here. Try Browser or go back to search again.</string>
     <string name="search_start_error">Search could not open. Try again or paste a video link.</string>
+    <string name="search_retry">Retry search</string>
+    <string name="search_web_timeout">YouTube is taking too long to load. Retry or open in Browser.</string>
+    <string name="search_browser_help">In your browser, share a permitted video link with Ring, or copy it and paste it here.</string>
+    <string name="search_browser_error">No browser could open this link. Go back or retry search.</string>
+    <string name="search_all">Show all recent searches</string>
+    <string name="search_fewer">Show fewer searches</string>
+    <string name="session_invalid">The previous editing file could not be opened. Choose a new file to continue.</string>
 </resources>

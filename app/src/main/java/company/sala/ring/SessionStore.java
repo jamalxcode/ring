@@ -37,7 +37,10 @@ final class SessionStore {
     }
 
     synchronized void save(State state,boolean durable) throws IOException {
-        if(state==null||!state.file().isFile()) return;
+        if(state==null)return;
+        if(!state.file().isFile()||!state.file().getCanonicalFile().getParentFile().equals(dir.getCanonicalFile())||
+                !state.file().getName().matches("source-[A-Za-z0-9_-]+\\.media"))
+            throw new IOException("Editing copy is missing or invalid.");
         SharedPreferences.Editor e=prefs.edit().putString("file",state.file().getName())
                 .putString("sourceTitle",state.sourceTitle()).putString("toneTitle",state.toneTitle())
                 .putInt("track",state.track()).putInt("start",state.start()).putInt("length",state.length())

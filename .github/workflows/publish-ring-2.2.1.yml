@@ -1,0 +1,148 @@
+name: Publish Ring 2.2.1 tested APKs
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-ring-2.2.1.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Android SDK
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+          cache-provider: basic
+      - name: Test source and compile emulator APKs
+        run: |
+          bash tests/test.sh
+          gradle --no-daemon -PringAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          du -h app/build/outputs/apk/debug/app-debug.apk
+      - name: Install Android 35 emulator image
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools="$sdk/cmdline-tools/latest/bin"
+          if [ ! -x "$tools/sdkmanager" ]; then
+            tools="$(dirname "$(find "$sdk/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)")"
+          fi
+          test -x "$tools/sdkmanager"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$tools/sdkmanager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/ring-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$tools/avdmanager" create avd --force -n ring-ci -k "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/ring-ci.avd"
+          test -f "$ANDROID_AVD_HOME/ring-ci.ini"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx ring-ci
+          sudo chmod 666 /dev/kvm
+      - name: Run Android instrumentation tests
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd ring-ci -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/ring-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true; kill "$emulator_pid" 2>/dev/null || true; tail -50 /tmp/ring-emulator.log' EXIT
+          # Fail promptly if the emulator exits rather than waiting five minutes for adb.
+          for i in $(seq 1 150); do
+            kill -0 "$emulator_pid"
+            if adb get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          adb get-state | grep -qx device
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk | grep -F android.permission.WRITE_SETTINGS
+          adb shell appops set --uid company.sala.ring WRITE_SETTINGS allow
+          adb shell appops set company.sala.ring WRITE_SETTINGS allow
+          adb shell appops get --uid company.sala.ring WRITE_SETTINGS
+          adb shell appops get company.sala.ring WRITE_SETTINGS
+          timeout 240 adb shell am instrument -w company.sala.ring.test/company.sala.ring.RingInstrumentation | tee instrument-results.txt
+          grep -q 'RING_TESTS=PASS' instrument-results.txt
+      - name: Build verified release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gradle --no-daemon -PringAbi=arm64-v8a :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk release/Ring-2.2.1-test.apk
+          gradle --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk release/Ring-2.2.1-universal-test.apk
+          gradle --no-daemon :app:dependencies --configuration debugRuntimeClasspath > release/Ring-2.2.1-dependencies.txt
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in release/*.apk; do
+            "$tools/apksigner" verify --verbose "$apk"
+            badging="$("$tools/aapt" dump badging "$apk")"
+            grep -F "package: name='company.sala.ring'" <<< "$badging"
+            grep -F "versionName='2.2.1'" <<< "$badging"
+            grep -F "versionCode='8'" <<< "$badging"
+            grep -F "'arm64-v8a'" <<< "$badging"
+          done
+          git archive --format=tar.gz --prefix=Ring-2.2.1/ -o release/Ring-2.2.1-source.tar.gz HEAD
+          cp LICENSE release/LICENSE.txt
+          cp THIRD_PARTY_NOTICES.md release/THIRD_PARTY_NOTICES.md
+          (cd release; for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done)
+          ls -lh release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Ring-2.2.1-tested-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Ring-2.2.1-tested-release
+          path: release
+      - name: Publish tested APKs and corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          (cd release; sha256sum -c Ring-2.2.1-test.apk.sha256; sha256sum -c Ring-2.2.1-universal-test.apk.sha256)
+          test -s release/Ring-2.2.1-source.tar.gz
+          if gh release view v2.2.1-test --repo "$REPO" >/dev/null 2>&1; then
+            echo "A release already exists. Refusing to overwrite it."
+            exit 1
+          fi
+          gh release create v2.2.1-test release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --title "Ring 2.2.1 (Android test build)" --notes-file - <<'NOTES'
+          **Search and stability update.** Retry stalled search pages, recover from damaged editing sessions, expand recent searches, and keep search/picker results and link confirmations coordinated. Hardened URL validation, WAV integrity checks, cleanup and ringtone category validation.
+
+          Download **Ring-2.2.1-test.apk** for modern ARM64 Android phones, or the universal APK for other supported architectures. Android 10 or later. GPLv3 source and third-party notices are included in this release.
+
+          Unit tests, Android lint, embedded-engine initialization, Search-history, URL-safety, synthetic media, picker, search-result confirmation, session recovery and ringtone/notification/alarm emulator tests passed. Live YouTube web page behavior and permitted-source downloads have not been verified. Download only permitted material you own or that is in the public domain.
+
+          Debug-signed test build; if Android refuses an upgrade because the signing key differs, uninstall the old test version first. This may delete its private editing session. A production release needs a persistent owner-controlled signing key.
+          NOTES

@@ -73,7 +73,7 @@
     <string name="restore">استعادة %1$s السابق</string>
     <string name="android_settings">افتح إعدادات الصوت في أندرويد</string>
     <string name="sound_settings_help">تستخدم المعاينة صوت الوسائط. يراعي اختبار النغمة المثبتة فئة الصوت وإعدادات الهاتف.</string>
-    <string name="privacy">لا حساب أو إعلانات أو تحويل سحابي. يعدّل Ring نسخة خاصة على جهازك دون تغيير الأصل.</string>
+    <string name="privacy">لا حساب أو إعلانات خاصة بـ Ring أو تحويل سحابي. يعدّل Ring نسخة خاصة على هاتفك دون تغيير الأصل. ينتقل بحث YouTube إلى موقعه، ويبقى سجل البحث على الهاتف.</string>
     <string name="limits">ملفات صوت أو فيديو حتى 250 ميغابايت، ومقاطع حتى 60 ثانية. لا يمكن فتح بعض الملفات المشفرة أو غير المدعومة.</string>
     <string name="settings_title">الإعدادات والمساعدة</string>
     <string name="remove_unused">إزالة أصوات Ring غير المستخدمة</string>
@@ -200,4 +200,11 @@
     <string name="search_external_hint">هذا الرابط خارج YouTube. استخدم المتصفح عند الحاجة.</string>
     <string name="search_web_error">تعذر تحميل YouTube هنا. جرّب المتصفح أو ارجع للبحث من جديد.</string>
     <string name="search_start_error">تعذر فتح البحث. حاول مجددًا أو الصق رابط فيديو.</string>
+    <string name="search_retry">أعد البحث</string>
+    <string name="search_web_timeout">يستغرق تحميل YouTube وقتًا طويلاً. أعد المحاولة أو افتحه في المتصفح.</string>
+    <string name="search_browser_help">في المتصفح، شارك رابط فيديو مسموح به مع Ring، أو انسخه والصقه هنا.</string>
+    <string name="search_browser_error">تعذر فتح الرابط في المتصفح. ارجع أو أعد البحث.</string>
+    <string name="search_all">عرض كل عمليات البحث الأخيرة</string>
+    <string name="search_fewer">عرض عمليات بحث أقل</string>
+    <string name="session_invalid">تعذر فتح ملف التحرير السابق. اختر ملفًا جديدًا للمتابعة.</string>
 </resources>

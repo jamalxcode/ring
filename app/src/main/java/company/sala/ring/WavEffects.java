@@ -18,7 +18,8 @@ final class WavEffects {
         int channels=b.getShort(22),rate=b.getInt(24);long bytes=Integer.toUnsignedLong(b.getInt(40));
         if(b.getInt(0)!=0x46464952||b.getInt(8)!=0x45564157||b.getInt(12)!=0x20746d66||
                 b.getInt(16)!=16||b.getShort(20)!=1||b.getShort(34)!=16||b.getInt(36)!=0x61746164||
-                channels<1||channels>2||rate<8000||rate>192000||bytes<=0||bytes%(channels*2)!=0||bytes!=f.length()-44)
+                channels<1||channels>2||rate<8000||rate>192000||bytes<=0||bytes%(channels*2)!=0||bytes!=f.length()-44||
+                Integer.toUnsignedLong(b.getInt(4))!=f.length()-8||b.getInt(28)!=rate*channels*2||b.getShort(32)!=channels*2)
             throw new IOException("Invalid Ring WAV.");
         return new Header(rate,channels,bytes/(channels*2));
     }

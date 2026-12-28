@@ -27,6 +27,11 @@ final class ToneStore {
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("tones",Context.MODE_PRIVATE);}
     private static String encode(Uri uri){return uri==null?"":uri.toString();}
     private static Uri decode(String text){return text==null||text.isEmpty()?null:Uri.parse(text);}
+    private static void validateType(int type)throws IOException{
+        if(type!=RingtoneManager.TYPE_RINGTONE&&type!=RingtoneManager.TYPE_NOTIFICATION&&type!=RingtoneManager.TYPE_ALARM)
+            throw new IOException("Unknown sound category.");
+    }
+    private static boolean toneKey(String key){return key!=null&&key.matches("tone_(1|2|4)_[0-9a-f]{64}");}
     private static String previous(int type){return "previous_"+type;}
     private static String installed(int type){return "installed_"+type;}
     private static void commit(SharedPreferences.Editor editor)throws IOException{
@@ -70,9 +75,9 @@ final class ToneStore {
             // published file instead of risking deletion of a currently selected sound.
             boolean ambiguous=attempted&&!same(c,actual,previousUri);
             if(!ambiguous&&!protectedUris(c,p).stream().anyMatch(x->same(c,x,uri))) {
-                try{c.getContentResolver().delete(uri,null,null);}catch(RuntimeException ignored){
+                try{if(c.getContentResolver().delete(uri,null,null)==0&&readable(c,uri))
                     e.putString(p.getString(PENDING_HASH,""),uri.toString());
-                }
+                }catch(RuntimeException ignored){e.putString(p.getString(PENDING_HASH,""),uri.toString());}
             } else e.putString(p.getString(PENDING_HASH,""),uri.toString());
         }
         commit(e.remove(PENDING).remove(PENDING_PREV).remove(PENDING_TYPE).remove(PENDING_HASH).remove(PENDING_CREATED).remove(PENDING_ATTEMPTED));
@@ -90,7 +95,7 @@ final class ToneStore {
 
     record SavedTone(String key,Uri uri,String title,int type,boolean current,boolean protectedSound){}
     private static int typeFromKey(String key)throws IOException {
-        if(key==null||!key.matches("tone_(1|2|4)_[0-9a-f]{64}"))throw new IOException("Sound not found.");
+        if(!toneKey(key))throw new IOException("Sound not found.");
         return Integer.parseInt(key.split("_")[1]);
     }
     private static Uri owned(Context c,String key)throws IOException{
@@ -115,7 +120,7 @@ final class ToneStore {
         Uri[] current=new Uri[TYPES.length];for(int i=0;i<TYPES.length;i++)current[i]=RingtoneManager.getActualDefaultRingtoneUri(c,TYPES[i]);
         for(Map.Entry<String,?> entry:p.getAll().entrySet()){
             job.check();String key=entry.getKey();
-            if(!key.matches("tone_(1|2|4)_[0-9a-f]{64}")||!(entry.getValue() instanceof String))continue;
+            if(!toneKey(key)||!(entry.getValue() instanceof String))continue;
             Uri uri=decode((String)entry.getValue());if(!readable(c,uri))continue;
             boolean active=false;for(Uri cur:current)if(same(c,cur,uri)){active=true;break;}
             boolean protectedSound=protectedSet.stream().anyMatch(x->same(c,x,uri));
@@ -145,7 +150,7 @@ final class ToneStore {
         commit(e);
     }
     static synchronized Uri reuse(Context c,String key,int category,JobControl job)throws Exception{
-        recover(c);Uri uri=owned(c,key);String name=title(c,uri);
+        validateType(category);recover(c);Uri uri=owned(c,key);String name=title(c,uri);
         File tmp=File.createTempFile("clip-",".wav",c.getCacheDir());
         try{
             try(InputStream in=c.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
@@ -169,9 +174,12 @@ final class ToneStore {
     }
 
     static synchronized Uri install(Context c,File wav,String title,int type,JobControl job)throws Exception {
+        validateType(type);
         if(!Settings.System.canWrite(c)) throw new SecurityException("Allow modifying system settings first.");
         recover(c);
         SharedPreferences p=prefs(c);
+        WavEffects.Stats stats=WavEffects.inspect(wav,job);
+        if(stats.frames()>60L*stats.rate())throw new IOException("Choose a clip up to 60 seconds.");
         String cleaned=cleanTitle(title);
         String key="tone_"+type+"_"+hash(wav,job);
         Uri uri=decode(p.getString(key,""));
@@ -234,6 +242,7 @@ final class ToneStore {
     static boolean hasPrevious(Context c,int type){return prefs(c).contains(previous(type));}
 
     static synchronized void restore(Context c,int type,JobControl job)throws Exception{
+        validateType(type);
         if(!Settings.System.canWrite(c))throw new SecurityException("Allow modifying system settings first.");
         recover(c);SharedPreferences p=prefs(c);
         String value=p.getString(previous(type),null);
@@ -251,17 +260,17 @@ final class ToneStore {
 
     static synchronized int removeUnused(Context c,JobControl job)throws Exception{
         recover(c);SharedPreferences p=prefs(c);
-        Set<Uri> protectedSet=protectedUris(c,p);
         int removed=0;
         for(Map.Entry<String,?> entry:p.getAll().entrySet()){
             job.check();
-            if(!entry.getKey().startsWith("tone_")||!(entry.getValue() instanceof String))continue;
+            if(!toneKey(entry.getKey())||!(entry.getValue() instanceof String))continue;
             Uri uri=decode((String)entry.getValue());
-            if(uri==null||protectedSet.stream().anyMatch(x->same(c,x,uri)))continue;
+            if(uri==null||protectedUris(c,p).stream().anyMatch(x->same(c,x,uri)))continue;
             // Do not touch active/default/undo tones. Only URIs recorded by Ring are managed.
             try{
-                if(c.getContentResolver().delete(uri,null,null)>0)removed++;
-                commit(p.edit().remove(entry.getKey()).remove("label_"+uri));
+                int count=c.getContentResolver().delete(uri,null,null);
+                if(count>0)removed++;
+                if(count>0||!readable(c,uri))commit(p.edit().remove(entry.getKey()).remove("label_"+uri));
             }catch(SecurityException ignored){/* leave entry for manual removal */}
         }
         return removed;

@@ -4,10 +4,16 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SafeBrowsingResponse;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -19,123 +25,166 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-/** User-operated official YouTube web search, within a dedicated Ring screen.
- * No page scraping, JavaScript bridge, account credentials or hidden endpoints. */
+/** User-operated official YouTube web search. No scraping, hidden endpoints or native JS bridge. */
 public final class YouTubeSearchActivity extends Activity {
-    static final String QUERY = "ring_search_query";
+    static final String QUERY="ring_search_query";
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private static final long LOAD_TIMEOUT=30_000;
+    private LinearLayout shell;
     private WebView web;
-    private Button select, goBack;
+    private Button select,retry;
     private TextView guidance;
     private ProgressBar loading;
     private Uri searchUri;
     private String selected;
-    private boolean closing, error;
+    private boolean closing,error;
+    private Runnable loadTimeout;
 
-    static Uri searchUri(String text) {
+    static Uri searchUri(String text){
         return Uri.parse("https://m.youtube.com/results").buildUpon()
-                .appendQueryParameter("search_query", SearchHistory.normalize(text)).build();
+                .appendQueryParameter("search_query",SearchHistory.normalize(text)).build();
     }
-
-    private boolean permittedTopLevel(Uri uri) {
-        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null ||
-                (uri.getPort() != -1 && uri.getPort() != 443)) return false;
-        String host = uri.getHost();
-        return "m.youtube.com".equalsIgnoreCase(host) || "www.youtube.com".equalsIgnoreCase(host) ||
-                "youtube.com".equalsIgnoreCase(host) || "youtu.be".equalsIgnoreCase(host) ||
-                "consent.youtube.com".equalsIgnoreCase(host) || "consent.google.com".equalsIgnoreCase(host);
-    }
-
-    @Override public void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        String query = SearchHistory.normalize(getIntent().getStringExtra(QUERY));
-        if (query.isEmpty()) { finish(); return; }
-        searchUri = searchUri(query);
-        LinearLayout shell = new LinearLayout(this); shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(Color.rgb(16, 16, 27));
-        shell.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets b = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
-                v.setPadding(b.left, b.top, b.right, b.bottom);
-            } else v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+        String query=SearchHistory.normalize(getIntent().getStringExtra(QUERY));
+        if(query.isEmpty()){finish();return;}
+        searchUri=searchUri(query);
+        shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(Color.rgb(16,16,27));
+        shell.setOnApplyWindowInsetsListener((v,insets)->{
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                android.graphics.Insets b=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout()|android.view.WindowInsets.Type.ime());
+                v.setPadding(b.left,b.top,b.right,b.bottom);
+            }else v.setPadding(insets.getStableInsetLeft(),insets.getStableInsetTop(),insets.getStableInsetRight(),insets.getSystemWindowInsetBottom());
             return insets;
         });
-        LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Math.round(8 * getResources().getDisplayMetrics().density);
-        bar.setPadding(pad, pad, pad, pad);
-        goBack = new Button(this); goBack.setAllCaps(false); goBack.setText(R.string.search_back); goBack.setOnClickListener(v -> back());
-        bar.addView(goBack, new LinearLayout.LayoutParams(-2, -2));
-        TextView title = new TextView(this); title.setText(R.string.search_results); title.setTextSize(18); title.setTextColor(Color.WHITE);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button external = new Button(this); external.setText(R.string.search_browser); external.setAllCaps(false); external.setOnClickListener(v -> openBrowser());
-        bar.addView(external, new LinearLayout.LayoutParams(-2, -2)); shell.addView(bar);
-        guidance = new TextView(this); guidance.setTextColor(Color.WHITE); guidance.setTextSize(14); guidance.setPadding(pad, 0, pad, pad);
-        guidance.setText(R.string.search_pick_hint); shell.addView(guidance);
-        select = new Button(this); select.setText(R.string.search_use_video); select.setAllCaps(false); select.setVisibility(View.GONE);
-        select.setOnClickListener(v -> selectVideo(selected)); shell.addView(select, new LinearLayout.LayoutParams(-1, -2));
-        loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); loading.setMax(100); shell.addView(loading, new LinearLayout.LayoutParams(-1, Math.max(2, pad/2)));
-        setContentView(shell);
-        try {
-            web = new WebView(this); shell.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-            WebSettings settings = web.getSettings();
-            settings.setJavaScriptEnabled(true); // Official YouTube pages require JavaScript; no native bridge.
-            settings.setDomStorageEnabled(true); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-            settings.setMediaPlaybackRequiresUserGesture(true); settings.setSupportMultipleWindows(false);
-            settings.setJavaScriptCanOpenWindowsAutomatically(false);
-            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
-            web.setWebChromeClient(new WebChromeClient() {
-                @Override public void onProgressChanged(WebView view, int value) { loading.setProgress(value); loading.setVisibility(value >= 100 ? View.GONE : View.VISIBLE); }
-                @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
-            });
-            web.setDownloadListener((url, agent, disposition, mime, length) -> guidance.setText(R.string.search_pick_hint));
-            web.setWebViewClient(new WebViewClient() {
-                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                    if (!request.isForMainFrame()) return false;
-                    Uri uri = request.getUrl();
-                    if (!permittedTopLevel(uri)) { guidance.setText(R.string.search_external_hint); return true; }
-                    String video = YouTubeLink.canonical(uri.toString());
-                    if (video != null && request.hasGesture()) { selectVideo(video); return true; }
-                    return false;
+        LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
+        int pad=Math.round(8*getResources().getDisplayMetrics().density);bar.setPadding(pad,pad,pad,pad);
+        if(getResources().getConfiguration().fontScale>1.3f)bar.setOrientation(LinearLayout.VERTICAL);
+        Button back=button(R.string.search_back,this::back);bar.addView(back,new LinearLayout.LayoutParams(-2,-2));
+        TextView title=new TextView(this);title.setText(R.string.search_results);title.setTextSize(18);title.setTextColor(Color.WHITE);
+        bar.addView(title,bar.getOrientation()==LinearLayout.VERTICAL?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(button(R.string.search_browser,this::openBrowser),new LinearLayout.LayoutParams(-2,-2));shell.addView(bar);
+        guidance=new TextView(this);guidance.setTextColor(Color.WHITE);guidance.setTextSize(14);guidance.setPadding(pad,0,pad,pad);
+        guidance.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);guidance.setText(R.string.search_pick_hint);shell.addView(guidance);
+        select=button(R.string.search_use_video,()->selectVideo(selected));select.setVisibility(View.GONE);shell.addView(select,new LinearLayout.LayoutParams(-1,-2));
+        retry=button(R.string.search_retry,()->loadSearch(null));retry.setVisibility(View.GONE);shell.addView(retry,new LinearLayout.LayoutParams(-1,-2));
+        loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setMax(100);shell.addView(loading,new LinearLayout.LayoutParams(-1,Math.max(2,pad/2)));
+        setContentView(shell);loadSearch(state==null?null:state.getBundle("ring-web-state"));
+    }
+    private Button button(int label,Runnable action){
+        Button b=new Button(this);b.setAllCaps(false);b.setText(label);b.setOnClickListener(v->action.run());return b;
+    }
+    private boolean current(WebView view){return !closing&&web==view;}
+    private void stopTimeout(){if(loadTimeout!=null)ui.removeCallbacks(loadTimeout);loadTimeout=null;}
+    private void beginLoad(){
+        stopTimeout();error=false;selected=null;select.setVisibility(View.GONE);retry.setVisibility(View.GONE);
+        guidance.setText(R.string.search_pick_hint);loading.setProgress(0);loading.setVisibility(View.VISIBLE);
+        loadTimeout=()->{if(!closing&&web!=null&&!error){web.stopLoading();showError(R.string.search_web_timeout);}};
+        ui.postDelayed(loadTimeout,LOAD_TIMEOUT);
+    }
+    private void loadSearch(Bundle state){
+        if(closing)return;
+        disposeWeb();beginLoad();
+        try{
+            web=new WebView(this);shell.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+            WebSettings settings=web.getSettings();
+            settings.setJavaScriptEnabled(true); // official website requires JS, without any native bridge
+            settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);
+            settings.setMediaPlaybackRequiresUserGesture(true);settings.setSupportMultipleWindows(false);settings.setJavaScriptCanOpenWindowsAutomatically(false);
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+            web.setWebChromeClient(new WebChromeClient(){
+                @Override public void onProgressChanged(WebView view,int value){
+                    if(!current(view)||error)return;
+                    loading.setProgress(value);loading.setVisibility(value>=100?View.GONE:View.VISIBLE);
+                    if(value>=100)stopTimeout();
                 }
-                @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                    if (!permittedTopLevel(Uri.parse(url))) { view.stopLoading(); showError(); return; }
-                    error = false; updateSelected(url);
-                }
-                @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) { if (!error) updateSelected(url); }
-                @Override public void onPageFinished(WebView view, String url) { if (!error) updateSelected(url); }
-                @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError why) { if (request.isForMainFrame()) showError(); }
-                @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse response) { if (request.isForMainFrame() && response.getStatusCode() >= 400) showError(); }
+                @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
+                @Override public void onGeolocationPermissionsShowPrompt(String origin,android.webkit.GeolocationPermissions.Callback callback){callback.invoke(origin,false,false);}
             });
-            // No fake search results and no automatic media retrieval.
-            if (state == null || web.restoreState(state) == null) web.loadUrl(searchUri.toString());
+            web.setDownloadListener((url,agent,disposition,mime,length)->{if(!closing&&!error)guidance.setText(R.string.search_pick_hint);});
+            web.setWebViewClient(new WebViewClient(){
+                @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
+                    if(!current(view))return true;
+                    if(!request.isForMainFrame())return false;
+                    String url=request.getUrl().toString();
+                    switch(SearchNavigation.decide(url,request.hasGesture())){
+                        case BLOCK -> {guidance.setText(R.string.search_external_hint);return true;}
+                        case SELECT -> {selectVideo(SearchNavigation.selected(url));return true;}
+                        default -> {return false;}
+                    }
+                }
+                @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap favicon){
+                    if(!current(view)||error)return;
+                    if(!SearchNavigation.allowed(url)){view.stopLoading();showError(R.string.search_web_error);return;}
+                    beginLoad();
+                }
+                @Override public void doUpdateVisitedHistory(WebView view,String url,boolean reload){
+                    if(current(view)&&!error&&java.util.Objects.equals(url,view.getUrl()))updateSelected(url);
+                }
+                @Override public void onPageCommitVisible(WebView view,String url){
+                    if(current(view)&&!error&&java.util.Objects.equals(url,view.getUrl())){
+                        stopTimeout();loading.setVisibility(View.GONE);updateSelected(url);
+                    }
+                }
+                @Override public void onPageFinished(WebView view,String url){
+                    if(current(view)&&!error&&java.util.Objects.equals(url,view.getUrl())){
+                        stopTimeout();loading.setVisibility(View.GONE);updateSelected(url);
+                    }
+                }
+                @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError why){
+                    if(current(view)&&request.isForMainFrame())showError(R.string.search_web_error);
+                }
+                @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,android.webkit.WebResourceResponse response){
+                    if(current(view)&&request.isForMainFrame()&&response.getStatusCode()>=400)showError(R.string.search_web_error);
+                }
+                @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,SslError why){
+                    handler.cancel();if(current(view))showError(R.string.search_web_error);
+                }
+                @Override public void onSafeBrowsingHit(WebView view,WebResourceRequest request,int threatType,SafeBrowsingResponse callback){
+                    callback.backToSafety(false);if(current(view)&&request.isForMainFrame())showError(R.string.search_web_error);
+                }
+                @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+                    if(web==view){disposeWeb();showError(R.string.search_web_error);}return true;
+                }
+            });
+            if(state==null||web.restoreState(state)==null||!SearchNavigation.allowed(web.getUrl()))web.loadUrl(searchUri.toString());
             else updateSelected(web.getUrl());
-        } catch (RuntimeException e) { showError(); }
+        }catch(RuntimeException e){disposeWeb();showError(R.string.search_web_error);}
     }
-
-    private void updateSelected(String url) {
-        selected = url == null ? null : YouTubeLink.canonical(url);
-        select.setVisibility(selected == null ? View.GONE : View.VISIBLE);
-        guidance.setText(selected == null ? R.string.search_pick_hint : R.string.search_selected_hint);
+    private void updateSelected(String url){
+        selected=SearchNavigation.selected(url);
+        select.setVisibility(selected==null?View.GONE:View.VISIBLE);
+        guidance.setText(selected==null?R.string.search_pick_hint:R.string.search_selected_hint);
     }
-    private void showError() { error = true; selected = null; select.setVisibility(View.GONE); loading.setVisibility(View.GONE); guidance.setText(R.string.search_web_error); }
-    private void selectVideo(String url) {
-        String canonical = url == null ? null : YouTubeLink.canonical(url);
-        if (canonical == null || closing) return;
-        closing = true;
-        setResult(RESULT_OK, new Intent().setData(Uri.parse(canonical))); finish();
+    private void showError(int message){
+        if(closing)return;error=true;stopTimeout();selected=null;
+        if(web!=null){web.stopLoading();web.setVisibility(View.GONE);}
+        select.setVisibility(View.GONE);retry.setVisibility(View.VISIBLE);loading.setVisibility(View.GONE);guidance.setText(message);
     }
-    private void openBrowser() {
-        Uri uri = selected == null ? searchUri : Uri.parse(selected);
-        try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (RuntimeException e) { showError(); }
+    private void selectVideo(String url){
+        String canonical=SearchNavigation.selected(url);
+        if(canonical==null||closing||error)return;
+        closing=true;stopTimeout();setResult(RESULT_OK,new Intent().setData(Uri.parse(canonical)));finish();
     }
-    private void back() { if (web != null && web.canGoBack()) web.goBack(); else finish(); }
-    @Override public void onBackPressed() { back(); }
-    @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); if (web != null) web.saveState(state); }
-    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
-    @Override protected void onDestroy() {
-        closing = true;
-        if (web != null) { web.stopLoading(); if (web.getParent() instanceof android.view.ViewGroup g) g.removeView(web); web.destroy(); web = null; }
-        super.onDestroy();
+    private void openBrowser(){
+        Uri uri=selected==null?searchUri:Uri.parse(selected);
+        try{startActivity(new Intent(Intent.ACTION_VIEW,uri));guidance.setText(R.string.search_browser_help);}
+        catch(RuntimeException e){guidance.setText(R.string.search_browser_error);}
     }
+    private void back(){if(!error&&web!=null&&web.canGoBack())web.goBack();else finish();}
+    @Override public void onBackPressed(){back();}
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        if(web!=null&&!error){Bundle saved=new Bundle();web.saveState(saved);state.putBundle("ring-web-state",saved);}
+    }
+    @Override protected void onPause(){super.onPause();if(web!=null)web.onPause();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
+    private void disposeWeb(){
+        WebView old=web;web=null;stopTimeout();
+        if(old!=null){try{old.stopLoading();}catch(RuntimeException ignored){}
+            if(old.getParent() instanceof android.view.ViewGroup g)g.removeView(old);old.destroy();}
+    }
+    @Override protected void onDestroy(){closing=true;disposeWeb();super.onDestroy();}
 }

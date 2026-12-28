@@ -29,8 +29,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity {
     private static final int PICK=10,WRITE_SETTINGS=11,SEARCH=12;
@@ -55,6 +53,10 @@ public final class MainActivity extends Activity {
     private LinearLayout searchSuggestions;
     private final ArrayList<View> searchControls=new ArrayList<>();
     private List<String> recentSearches=java.util.Collections.emptyList();
+    private boolean allSearches;
+    private int externalRequest;
+    private AlertDialog linkDialog;
+    private String confirmLink,restoredLinkConfirmation;
     private TextView sourceLabel,segmentLabel,status,waveHint,sourceTime,volumeLabel,successBody,libraryHeading;
     private SeekBar start,length,gain;
     private ProgressBar progress;
@@ -87,7 +89,13 @@ public final class MainActivity extends Activity {
         super.onCreate(state);sessions=new SessionStore(this);audio=getSystemService(AudioManager.class);
         if(state!=null){
             try{initialPage=Page.valueOf(state.getString("page","HOME"));}catch(Exception ignored){}
-            advancedOpen=state.getBoolean("advancedOpen");linksOpen=state.getBoolean("linksOpen");waitingLink=state.getBoolean("waitingLink");
+            advancedOpen=state.getBoolean("advancedOpen");linksOpen=state.getBoolean("linksOpen");
+            restoredLinkConfirmation=state.getString("confirmLink");
+            waitingLink=restoredLinkConfirmation==null&&linksOpen&&state.getBoolean("waitingLink");
+            externalRequest=state.getInt("externalRequest");
+            if(externalRequest!=SEARCH&&externalRequest!=PICK)externalRequest=0;
+            ArrayList<String> queued=state.getStringArrayList("queuedLinks");
+            if(queued!=null)for(String item:queued)if(shares.size()<4&&!item.isEmpty())shares.addLast(new Share(null,item));
             successType=state.getInt("successType",categories[0]);successTitle=state.getString("successTitle","");
             String uri=state.getString("successUri");successUri=uri==null?null:Uri.parse(uri);
             Bundle r=state.getBundle("permissionRequest");
@@ -103,12 +111,20 @@ public final class MainActivity extends Activity {
         buildUi();
         if(state!=null){link.setText(state.getString("link",""));searchInput.setText(state.getString("searchQuery",""));}
         renderSearchSuggestions();
-        startup();consumeIntent(getIntent());
+        startup();if(state==null)consumeIntent(getIntent());
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);consumeIntent(intent);}
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(Intent.ACTION_SEND.equals(intent.getAction())&&externalRequest!=0){externalRequest=0;refreshControls();}
+        consumeIntent(intent);
+    }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putString("page",page.name());out.putString("link",link.getText().toString());out.putString("searchQuery",searchInput.getText().toString());
         out.putBoolean("advancedOpen",advancedOpen);out.putBoolean("linksOpen",linksOpen);out.putBoolean("waitingLink",waitingLink);
+        out.putInt("externalRequest",externalRequest);
+        out.putString("confirmLink",confirmLink==null?restoredLinkConfirmation:confirmLink);
+        ArrayList<String> queued=new ArrayList<>();for(Share item:shares)if(item.link()!=null)queued.add(item.link());
+        out.putStringArrayList("queuedLinks",queued);
         out.putInt("successType",successType);out.putString("successTitle",successTitle);
         if(successUri!=null)out.putString("successUri",successUri.toString());
         if(pendingPermission!=null){
@@ -178,6 +194,7 @@ public final class MainActivity extends Activity {
         LinearLayout importCard=group(home);
         searchInput=field(R.string.search_hint);
         searchInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        searchInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(SearchHistory.MAX_QUERY*2)});
         searchInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         searchInput.setOnEditorActionListener((v,action,event)->{
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){searchYouTube(searchInput.getText().toString());return true;}return false;
@@ -188,7 +205,7 @@ public final class MainActivity extends Activity {
         searchInput.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
-            public void afterTextChanged(android.text.Editable s){renderSearchSuggestions();}
+            public void afterTextChanged(android.text.Editable s){allSearches=false;searchInput.setError(null);renderSearchSuggestions();}
         });
         help(importCard,R.string.search_hint_detail);
         homeChoose=button(R.string.choose_file,false,this::chooseFile);add(importCard,homeChoose,9);help(importCard,R.string.choose_hint);
@@ -305,7 +322,7 @@ public final class MainActivity extends Activity {
         scroll.post(()->scroll.scrollTo(0,0));refreshControls();
     }
     private void navigateBack(){
-        if(busy||pendingPermission!=null){if(busy)cancelOperation();return;}
+        if(busy||pendingPermission!=null||externalRequest!=0){if(busy)cancelOperation();return;}
         if(page==Page.HOME){super.onBackPressed();return;}
         if(page==Page.SETTINGS){showPage(returnPage);message("");return;}
         showPage(Page.HOME);message("");
@@ -336,7 +353,7 @@ public final class MainActivity extends Activity {
     private boolean isEditing(){return source!=null&&!tracks.isEmpty()&&!busy&&pendingPermission==null;}
     private void refreshControls(){
         if(install==null||progress==null||restoreButtons==null)return;
-        boolean available=!busy&&pendingPermission==null,loaded=source!=null&&!tracks.isEmpty()&&available;
+        boolean available=!busy&&pendingPermission==null&&externalRequest==0,loaded=source!=null&&!tracks.isEmpty()&&available;
         for(View v:controls)v.setEnabled(available);
         if(back!=null)back.setEnabled(available);
         continueClip.setVisibility(source==null?View.GONE:View.VISIBLE);
@@ -432,7 +449,7 @@ public final class MainActivity extends Activity {
     }
     private void finish(JobControl job,String text){
         if(destroyed||active!=job)return;
-        if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;active=null;busy=false;message(text);refreshControls();ui.post(()->{maybeResumePermission();drainShares();});
+        if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;active=null;busy=false;message(text);refreshControls();ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
     }
     private void problem(String detail,int label){
         message(t(label));technicalDetail=detail==null?"":detail;refreshControls();
@@ -458,8 +475,11 @@ public final class MainActivity extends Activity {
             try{
                 boolean warning=false;try{ToneStore.recover(getApplicationContext());}catch(Exception e){warning=true;}
                 final boolean recoveryWarning=warning;
-                sessions.cleanup();File[] cache=getCacheDir().listFiles();if(cache!=null)for(File f:cache)if(f.isFile()&&(f.getName().startsWith("clip-")||f.getName().startsWith("source-")))f.delete();
-                SessionStore.State state=sessions.load();List<AudioEngine.Track> restored=state==null?java.util.Collections.emptyList():AudioEngine.inspect(state.file(),job);
+                sessions.cleanup();YouTubeImport.cleanupAbandoned(getApplicationContext());File[] cache=getCacheDir().listFiles();if(cache!=null)for(File f:cache)if(f.isFile()&&(f.getName().startsWith("clip-")||f.getName().startsWith("source-")))f.delete();
+                SessionStore.State saved=sessions.load();List<AudioEngine.Track> inspected=java.util.Collections.emptyList();boolean damaged=false;
+                if(saved!=null)try{inspected=AudioEngine.inspect(saved.file(),job);}
+                catch(Exception invalid){job.check();sessions.clear();saved=null;damaged=true;}
+                final SessionStore.State state=saved;final List<AudioEngine.Track> restored=inspected;final boolean badSession=damaged;
                 runOnUiThread(()->{
                     if(destroyed||active!=job)return;
                     try{
@@ -467,10 +487,10 @@ public final class MainActivity extends Activity {
                         if(initialPage==Page.SUCCESS&&successUri!=null){successBody.setText(t(R.string.success_body,successTitle,soundName(successType)));showPage(Page.SUCCESS);}
                         else if(state!=null&&(initialPage==Page.EDITOR||pendingPermission!=null||initialPage==Page.HOME))showPage(Page.EDITOR);
                         else showPage(Page.HOME);
-                        finish(job,t(state==null?R.string.ready_home:R.string.restored_session)+(recoveryWarning?" "+t(R.string.recovery_warning):""));
+                        finish(job,t(badSession?R.string.session_invalid:state==null?R.string.ready_home:R.string.restored_session)+(recoveryWarning?" "+t(R.string.recovery_warning):""));
                         if(state!=null)startAnalysis();
-                        if(initialPage==Page.LIBRARY&&pendingPermission==null&&!waitingLink)openLibrary();
-                        else if(initialPage==Page.SETTINGS&&pendingPermission==null)showPage(Page.SETTINGS);
+                        if(initialPage==Page.LIBRARY&&pendingPermission==null&&!waitingLink&&restoredLinkConfirmation==null&&externalRequest==0)openLibrary();
+                        else if(initialPage==Page.SETTINGS&&pendingPermission==null&&restoredLinkConfirmation==null&&externalRequest==0)showPage(Page.SETTINGS);
                     }catch(Exception e){fail(job,e,R.string.error_general);}
                 });
             }catch(Exception e){fail(job,e,R.string.error_general);}
@@ -514,17 +534,24 @@ public final class MainActivity extends Activity {
         if(searchSuggestions==null)return;
         controls.removeAll(searchControls);searchControls.clear();searchSuggestions.removeAllViews();
         String query=SearchHistory.normalize(searchInput.getText().toString());
-        List<String> matches=SearchHistory.suggest(recentSearches,query,4);
+        List<String> available=SearchHistory.suggest(recentSearches,query,SearchHistory.MAX_RECENT);
+        boolean matching=!query.isEmpty()&&!available.isEmpty();
+        if(available.isEmpty()&&!recentSearches.isEmpty())available=recentSearches;
+        List<String> matches=available.subList(0,Math.min(available.size(),allSearches?SearchHistory.MAX_RECENT:4));
         if(!matches.isEmpty()){
-            add(searchSuggestions,text(t(query.isEmpty()?R.string.search_recent:R.string.search_suggestions),14,MUTED,true),6);
+            add(searchSuggestions,text(t(matching?R.string.search_suggestions:R.string.search_recent),14,MUTED,true),6);
             for(String item:matches){
                 Button b=buttonText(item,false,()->{searchInput.setText(item);searchYouTube(item);});
                 searchControls.add(b);add(searchSuggestions,b,2);
             }
         }
+        if(available.size()>4){
+            Button more=button(allSearches?R.string.search_fewer:R.string.search_all,false,()->{allSearches=!allSearches;renderSearchSuggestions();});
+            searchControls.add(more);add(searchSuggestions,more,2);
+        }
         if(!recentSearches.isEmpty()){
             Button clear=button(R.string.search_clear,false,()->{
-                recentSearches=java.util.Collections.emptyList();
+                recentSearches=java.util.Collections.emptyList();allSearches=false;
                 getSharedPreferences("ring-search",MODE_PRIVATE).edit().remove("recent").apply();
                 renderSearchSuggestions();
             });
@@ -534,7 +561,7 @@ public final class MainActivity extends Activity {
         refreshControls();
     }
     private void searchYouTube(String text){
-        if(busy||pendingPermission!=null)return;
+        if(busy||pendingPermission!=null||externalRequest!=0||linkDialog!=null)return;
         String query=SearchHistory.normalize(text);
         if(query.isEmpty()){searchInput.requestFocus();searchInput.setError(t(R.string.search_empty));return;}
         searchInput.setError(null);
@@ -543,30 +570,39 @@ public final class MainActivity extends Activity {
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(searchInput.getWindowToken(),0);
         searchInput.clearFocus();
         try{
+            externalRequest=SEARCH;refreshControls();
             startActivityForResult(new Intent(this,YouTubeSearchActivity.class).putExtra(YouTubeSearchActivity.QUERY,query),SEARCH);
             recentSearches=SearchHistory.record(recentSearches,query);
             getSharedPreferences("ring-search",MODE_PRIVATE).edit().putString("recent",String.join("\n",recentSearches)).apply();
-            renderSearchSuggestions();
-        }catch(RuntimeException e){problem(e.getMessage(),R.string.search_start_error);}
+            // Return to a clean search field with recent queries immediately accessible.
+            searchInput.setText("");renderSearchSuggestions();
+        }catch(RuntimeException e){externalRequest=0;problem(e.getMessage(),R.string.search_start_error);ui.post(this::resumeLinkAndDrain);}
     }
     private void chooseFile(){
+        if(busy||pendingPermission!=null||externalRequest!=0)return;
         waitingLink=false;stopPlayback(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});
-        try{startActivityForResult(i,PICK);}catch(Exception e){problem(e.getMessage(),R.string.error_picker);}
+        try{externalRequest=PICK;refreshControls();startActivityForResult(i,PICK);}
+        catch(Exception e){externalRequest=0;problem(e.getMessage(),R.string.error_picker);ui.post(this::resumeLinkAndDrain);}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null)queueShare(new Share(data.getData(),null));
-        if(request==SEARCH&&result==RESULT_OK&&data!=null&&data.getData()!=null){
-            String selected=YouTubeLink.canonical(data.getData().toString());
-            if(selected!=null){waitingLink=false;queueShare(new Share(null,selected));}
-            else message(t(R.string.shared_invalid));
+        if(request==PICK||request==SEARCH){
+            if(externalRequest==request)externalRequest=0;
+            refreshControls();
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null){
+                if(request==PICK&&MediaImport.validContentUri(data.getData()))queueShare(new Share(data.getData(),null),true);
+                else if(request==SEARCH){
+                    String selected=YouTubeLink.canonical(data.getData().toString());
+                    if(selected!=null){waitingLink=false;queueShare(new Share(null,selected),true);}
+                    else message(t(R.string.shared_invalid));
+                }else message(t(R.string.shared_invalid));
+            }
+            ui.post(this::resumeLinkAndDrain);
         }
         if(request==WRITE_SETTINGS&&pendingPermission!=null){permissionReturned=true;maybeResumePermission();}
     }
-    private String extractLink(String value){
-        Matcher matcher=Pattern.compile("https?://[^\\s<>\\\"]+",Pattern.CASE_INSENSITIVE).matcher(value);return matcher.find()?matcher.group():"";
-    }
+    private String extractLink(String value){return LinkText.extract(value);}
     private void consumeIntent(Intent i){
         if(i==null||!Intent.ACTION_SEND.equals(i.getAction()))return;
         try{
@@ -576,43 +612,57 @@ public final class MainActivity extends Activity {
             else {CharSequence shared=i.getCharSequenceExtra(Intent.EXTRA_TEXT);String value=shared==null?"":extractLink(shared.toString());if(!value.isEmpty())queueShare(new Share(null,value));else message(t(R.string.shared_invalid));}
         }catch(RuntimeException e){problem(e.getMessage(),R.string.shared_invalid);}finally{i.setAction(Intent.ACTION_MAIN);}
     }
-    private void queueShare(Share share){
-        if(shares.size()>=4){Toast.makeText(this,t(R.string.shared_full),Toast.LENGTH_LONG).show();return;}
-        shares.addLast(share);if(busy||waitingLink||pendingPermission!=null)Toast.makeText(this,t(R.string.shared_queue),Toast.LENGTH_SHORT).show();else drainShares();
+    private void queueShare(Share share){queueShare(share,false);}
+    private void queueShare(Share share,boolean priority){
+        if(!priority&&shares.size()>=4){Toast.makeText(this,t(R.string.shared_full),Toast.LENGTH_LONG).show();return;}
+        if(priority)shares.addFirst(share);else shares.addLast(share);
+        if(busy||waitingLink||linkDialog!=null||externalRequest!=0||pendingPermission!=null)
+            Toast.makeText(this,t(R.string.shared_queue),Toast.LENGTH_SHORT).show();
+        else resumeLinkAndDrain();
+    }
+    private void resumeLinkAndDrain(){
+        if(busy||destroyed||!foreground||externalRequest!=0||pendingPermission!=null||linkDialog!=null)return;
+        if(restoredLinkConfirmation!=null){
+            String restored=restoredLinkConfirmation;restoredLinkConfirmation=null;
+            showPage(Page.HOME);setLinksOpen(true);link.setText(restored);useLink();return;
+        }
+        if(waitingLink&&YouTubeLink.canonical(link.getText().toString())!=null){useLink();return;}
+        drainShares();
     }
     private void drainShares(){
-        if(busy||destroyed||!foreground||waitingLink||pendingPermission!=null||shares.isEmpty())return;
+        if(busy||destroyed||!foreground||waitingLink||externalRequest!=0||linkDialog!=null||pendingPermission!=null||shares.isEmpty())return;
         Share s=shares.removeFirst();if(s.uri()!=null)importUri(s.uri());
-        else {
+        else{
             waitingLink=true;showPage(Page.HOME);setLinksOpen(true);link.setText(s.link());message(t(R.string.shared_link));
-            // A valid shared YouTube video needs only the permission confirmation.
-            // Never start a download automatically from an incoming share.
             if(YouTubeLink.canonical(s.link())!=null)ui.post(()->{
                 if(!destroyed&&foreground&&!busy&&waitingLink&&s.link().equals(link.getText().toString()))useLink();
             });
         }
     }
+    private void rejectLink(int text){waitingLink=false;message(t(text));ui.post(this::resumeLinkAndDrain);}
     private void useLink(){
-        String value=extractLink(link.getText().toString().trim());waitingLink=false;
-        if(value.isEmpty()){message(t(R.string.valid_link));return;}
+        if(busy||destroyed||externalRequest!=0||pendingPermission!=null||linkDialog!=null)return;
+        String value=extractLink(link.getText().toString().trim());
+        if(value.isEmpty()){rejectLink(R.string.valid_link);return;}
+        AlertDialog confirm;
         if(MediaImport.isYouTube(value)){
             String canonical=YouTubeLink.canonical(value);
-            if(canonical==null){message(t(R.string.youtube_single));return;}
-            waitingLink=true;
-            AlertDialog confirm=new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(R.string.youtube_confirm_body)
+            if(canonical==null){rejectLink(R.string.youtube_single);return;}
+            confirm=new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(R.string.youtube_confirm_body)
                     .setPositiveButton(R.string.youtube_confirm,(d,w)->importMedia((f,j)->YouTubeImport.fromConfirmedLink(getApplicationContext(),canonical,f,j),R.string.youtube_error,R.string.youtube_importing))
-                    .setNeutralButton(R.string.choose_saved,(d,w)->chooseFile())
+                    .setNeutralButton(R.string.choose_saved,(d,w)->chooseFile()).setNegativeButton(R.string.cancel,null).create();
+        }else{
+            if(!value.toLowerCase(Locale.ROOT).startsWith("https://")){rejectLink(R.string.valid_link);return;}
+            confirm=new AlertDialog.Builder(this).setTitle(R.string.direct_title).setMessage(R.string.direct_body)
+                    .setPositiveButton(R.string.import_action,(d,w)->importMedia((f,j)->{MediaImport.fromDirectUrl(value,f,j);return t(R.string.unknown_title);},R.string.error_link))
                     .setNegativeButton(R.string.cancel,null).create();
-            // Keep queued shares behind the modal until it is closed; the next import cannot
-            // start before the user's current choice has been handled.
-            confirm.setOnDismissListener(d->{waitingLink=false;if(!destroyed)ui.post(this::drainShares);});
-            confirm.show();
-            return;
         }
-        if(!value.toLowerCase(Locale.ROOT).startsWith("https://")){message(t(R.string.valid_link));return;}
-        new AlertDialog.Builder(this).setTitle(R.string.direct_title).setMessage(R.string.direct_body)
-                .setPositiveButton(R.string.import_action,(d,w)->importMedia((f,j)->{MediaImport.fromDirectUrl(value,f,j);return t(R.string.unknown_title);},R.string.error_link))
-                .setNegativeButton(R.string.cancel,(d,w)->drainShares()).show();
+        waitingLink=true;confirmLink=value;linkDialog=confirm;
+        confirm.setOnDismissListener(d->{
+            if(linkDialog!=confirm)return;
+            linkDialog=null;confirmLink=null;waitingLink=false;if(!destroyed)ui.post(this::resumeLinkAndDrain);
+        });
+        confirm.show();
     }
     private void showYouTubeHelp(){
         new AlertDialog.Builder(this).setTitle(R.string.youtube_title).setMessage(t(R.string.youtube_body)+"\n\n"+t(R.string.youtube_steps))
@@ -774,7 +824,7 @@ public final class MainActivity extends Activity {
         if(playTick!=null)ui.removeCallbacks(playTick);playTick=null;if(testTimeout!=null)ui.removeCallbacks(testTimeout);testTimeout=null;
         if(p!=null)try{p.release();}catch(RuntimeException ignored){}
         if(focus!=null){try{audio.abandonAudioFocusRequest(focus);}catch(RuntimeException ignored){}focus=null;}
-        if(preview!=null)preview.setText(R.string.preview);if(waveform!=null)waveform.setPlayhead(-1);
+        if(preview!=null)preview.setText(R.string.preview);if(waveform!=null)waveform.setPlayhead(-1);if(sourceTime!=null&&durationMs>0)sourceTime.setText(t(R.string.source_time,clock(clipStart()),clock(durationMs)));
         if(was&&info!=null)message(info);if(!destroyed)refreshControls();
     }
 
@@ -846,12 +896,12 @@ public final class MainActivity extends Activity {
     private void openSoundSettings(){try{startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){problem(e.getMessage(),R.string.error_permission);}}
     @Override protected void onResume(){
         super.onResume();foreground=true;if(pendingPermission!=null&&permissionPaused)permissionReturned=true;
-        ui.post(()->{maybeResumePermission();drainShares();});
+        ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
     }
     @Override protected void onPause(){foreground=false;if(pendingPermission!=null)permissionPaused=true;super.onPause();}
     @Override protected void onStop(){stopPlayback(null);saveSession(false);super.onStop();}
     @Override protected void onDestroy(){
-        destroyed=true;cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
+        destroyed=true;if(linkDialog!=null)linkDialog.dismiss();cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
         if(!busy)invalidateCache();if(timeout!=null)ui.removeCallbacks(timeout);shares.clear();super.onDestroy();
     }
 }

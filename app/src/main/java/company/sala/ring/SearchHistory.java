@@ -12,9 +12,21 @@ final class SearchHistory {
 
     static String normalize(String query) {
         if (query == null) return "";
-        String clean = query.replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
-        int count = clean.codePointCount(0, clean.length());
-        return count <= MAX_QUERY ? clean : clean.substring(0, clean.offsetByCodePoints(0, MAX_QUERY)).trim();
+        StringBuilder clean=new StringBuilder();
+        int count=0;boolean space=false;
+        for(int i=0;i<query.length()&&count<MAX_QUERY;){
+            int cp=query.codePointAt(i);i+=Character.charCount(cp);
+            if(Character.isWhitespace(cp)||Character.isSpaceChar(cp)||Character.isISOControl(cp)){
+                space=clean.length()>0;continue;
+            }
+            // Ignore unpaired surrogates and bidi controls, not legitimate joining characters.
+            if(cp>=0xd800&&cp<=0xdfff||cp==0x061c||cp==0x200e||cp==0x200f||
+                    cp>=0x202a&&cp<=0x202e||cp>=0x2066&&cp<=0x2069)continue;
+            if(space){if(count+1>=MAX_QUERY)break;clean.append(' ');count++;}
+            space=false;
+            clean.appendCodePoint(cp);count++;
+        }
+        return clean.toString();
     }
 
     static List<String> record(List<String> past, String query) {

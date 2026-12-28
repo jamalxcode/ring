@@ -17,6 +17,11 @@ public final class SearchHistoryTest {
         String longQuery="🎵".repeat(150),normalized=SearchHistory.normalize(longQuery);
         check(normalized.codePointCount(0,normalized.length())==120,"Codepoint cap");
         check(SearchHistory.record(history,"  ").equals(history),"Blank ignored");
+        check(SearchHistory.normalize("  a\u00a0\u2003b  ").equals("a b"),"Unicode whitespace");
+        check(SearchHistory.normalize("a\u202eb\u2069").equals("ab"),"Bidi control cleanup");
+        check(SearchHistory.normalize("a".repeat(119)+" z").length()==119,"No broken word separator at limit");
+        check(SearchHistory.normalize("a\ud800b").equals("ab"),"Unpaired surrogate");
+        check(SearchHistory.normalize("عربي").equals("عربي"),"Arabic preservation");
         System.out.println("Search history tests passed");
     }
 }

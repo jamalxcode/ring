@@ -37,6 +37,13 @@ public final class AudioToolsTest {
             check(ClipSuggestions.choose(unknown,100000,30000).length==0,"Do not recommend unmeasured audio");
             double[] shortAudio={.2,.25,.3,.2};
             check(ClipSuggestions.choose(shortAudio,2000,30000)[0]==0,"Short audio selected as whole");
+            byte[] valid=Files.readAllBytes(file.toPath());
+            for(int offset:new int[]{4,28,32,40}){
+                byte[] malformed=valid.clone();malformed[offset]^=1;Files.write(file.toPath(),malformed);
+                try{WavEffects.inspect(file,job);throw new AssertionError("Malformed header accepted at "+offset);}
+                catch(java.io.IOException expected){}
+            }
+            Files.write(file.toPath(),valid);check(WavEffects.inspect(file,job).frames()==frames,"Valid WAV restored");
             System.out.println("PASS: real waveform bins, clip suggestions, manual gain, automatic balancing and fades.");
         }finally{file.delete();}
     }

@@ -62,10 +62,25 @@ public final class RingInstrumentation extends Instrumentation {
                 SessionStore.State recovered=new SessionStore(c).load();
                 check(recovered!=null&&recovered.start()==1000&&recovered.file().isFile()&&!recovered.balance()&&recovered.fade()&&recovered.gainDb()==3,"Session and effects survived new store");
                 sessions.clear();check(sessions.load()==null&&!persisted.exists(),"Session cleared");
+                try{sessions.save(new SessionStore.State(src,"Wrong file","Wrong",0,0,1,0,false),true);throw new AssertionError("External session path accepted");}
+                catch(java.io.IOException expected){}
+                File abandoned=new File(c.getCacheDir(),"ring-yt-test-abandoned");
+                check(abandoned.mkdir(),"Create abandoned import fixture");
+                Files.write(new File(abandoned,"partial").toPath(),new byte[]{1,2,3});
+                YouTubeImport.cleanupAbandoned(c);check(!abandoned.exists(),"Abandoned import cache cleaned");
 
                 int type=RingtoneManager.TYPE_RINGTONE;
                 check(android.provider.Settings.System.canWrite(c),"Grant WRITE_SETTINGS app-op on emulator before test");
                 Uri before=RingtoneManager.getActualDefaultRingtoneUri(c,type);
+                try{ToneStore.install(c,out,"Invalid category",99,new JobControl(30000));throw new AssertionError("Invalid category accepted");}
+                catch(java.io.IOException expected){}
+                File invalid=File.createTempFile("invalid-audio-",".wav",c.getCacheDir());
+                try{
+                    Files.write(invalid.toPath(),new byte[]{1,2,3,4});
+                    try{ToneStore.install(c,invalid,"Invalid data",type,new JobControl(30000));throw new AssertionError("Invalid WAV installed");}
+                    catch(java.io.IOException expected){}
+                    check(ToneStore.same(c,before,RingtoneManager.getActualDefaultRingtoneUri(c,type)),"Invalid input did not alter default");
+                }finally{invalid.delete();}
                 Uri first=ToneStore.install(c,out,"Ring instrumentation",type,new JobControl(30000));
                 check(ToneStore.same(c,first,RingtoneManager.getActualDefaultRingtoneUri(c,type)),"Ringtone set");
                 Uri second=ToneStore.install(c,out,"Ring duplicate",type,new JobControl(30000));
@@ -79,6 +94,11 @@ public final class RingInstrumentation extends Instrumentation {
                 int notification=RingtoneManager.TYPE_NOTIFICATION;Uri priorNotification=RingtoneManager.getActualDefaultRingtoneUri(c,notification);
                 Uri reused=ToneStore.reuse(c,key,notification,new JobControl(30000));
                 check(ToneStore.same(c,reused,RingtoneManager.getActualDefaultRingtoneUri(c,notification)),"Saved sound reused for another category");
+                int alarm=RingtoneManager.TYPE_ALARM;Uri priorAlarm=RingtoneManager.getActualDefaultRingtoneUri(c,alarm);
+                Uri alarmUri=ToneStore.reuse(c,key,alarm,new JobControl(30000));
+                check(ToneStore.same(c,alarmUri,RingtoneManager.getActualDefaultRingtoneUri(c,alarm)),"Saved sound reused for alarm");
+                ToneStore.restore(c,alarm,new JobControl(30000));
+                check(ToneStore.same(c,priorAlarm,RingtoneManager.getActualDefaultRingtoneUri(c,alarm)),"Alarm restored");
                 ToneStore.restore(c,notification,new JobControl(30000));
                 check(ToneStore.same(c,priorNotification,RingtoneManager.getActualDefaultRingtoneUri(c,notification)),"Notification restored");
                 ToneStore.restore(c,type,new JobControl(30000));
@@ -122,6 +142,23 @@ public final class RingInstrumentation extends Instrumentation {
                         query.setText("");
                     });
                 }finally{removeMonitor(searchMonitor);}
+                // A synthetic result exercises the actual result/confirmation path. No network request.
+                ActivityMonitor selectedMonitor=addMonitor(YouTubeSearchActivity.class.getName(),
+                    new ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.parse("https://youtu.be/abcdefghijk"))),true);
+                try{
+                    runOnMainSync(()->{
+                        findInput(a.getWindow().getDecorView(),"Song or artist").setText("Test selection");
+                        findText(a.getWindow().getDecorView(),"Search YouTube").performClick();
+                    });
+                    awaitWindowText(c.getString(R.string.youtube_confirm_title));
+                    check(selectedMonitor.getHits()==1,"Selected result delivered");
+                    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitForIdleSync();
+                    runOnMainSync(()->{
+                        check(visibleText(a,"Continue"),"Cancelled confirmation leaves link available");
+                        check(visibleText(a,"Recent searches")&&visibleText(a,"Test selection"),"Recent queries available immediately");
+                        findText(a.getWindow().getDecorView(),"Hide link").performClick();
+                    });
+                }finally{removeMonitor(selectedMonitor);}
                 runOnMainSync(()->{
                     check(visibleText(a,"Choose a song or video"),"Import button visible");
                     check(!visibleText(a,"Choose your favourite part"),"Editor hidden without audio");
@@ -132,6 +169,34 @@ public final class RingInstrumentation extends Instrumentation {
                 });
                 awaitText(a,"No saved ringtones yet. Create one to see it here.");
                 runOnMainSync(a::finish);waitForIdleSync();
+
+                File corrupt=sessions.create();Files.write(corrupt.toPath(),new byte[]{0,1,2,3});
+                sessions.save(new SessionStore.State(corrupt,"Broken","Broken",0,0,1,0,false),true);
+                Activity repaired=startActivitySync(launch);waitForIdleSync();
+                awaitText(repaired,c.getString(R.string.session_invalid));
+                check(sessions.load()==null&&!corrupt.exists(),"Corrupt session removed without blocking startup");
+                runOnMainSync(()->check(visibleText(repaired,"Test selection"),"Recent search survived relaunch"));
+                // Deliver a locally generated audio file through the Android picker result.
+                android.content.ContentValues media=new android.content.ContentValues();
+                media.put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME,"RingTestFixture.wav");
+                media.put(android.provider.MediaStore.Audio.Media.MIME_TYPE,"audio/wav");
+                media.put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH,"Music/RingTests");
+                media.put(android.provider.MediaStore.Audio.Media.IS_PENDING,1);
+                Uri fixture=c.getContentResolver().insert(android.provider.MediaStore.Audio.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY),media);
+                check(fixture!=null,"Local picker fixture created");
+                try{
+                    try(java.io.OutputStream dest=c.getContentResolver().openOutputStream(fixture)){Files.copy(src.toPath(),dest);}
+                    android.content.IntentFilter pickerFilter=new android.content.IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+                    pickerFilter.addCategory(Intent.CATEGORY_OPENABLE);
+                    pickerFilter.addDataType("*/*");
+                    ActivityMonitor picker=addMonitor(pickerFilter,new ActivityResult(Activity.RESULT_OK,new Intent().setData(fixture)),true);
+                    try{
+                        runOnMainSync(()->findText(repaired.getWindow().getDecorView(),"Choose a song or video").performClick());
+                        awaitText(repaired,"Choose your favourite part");
+                        check(picker.getHits()==1,"Picker result returned to editor");
+                        check(sessions.load()!=null&&sessions.load().file().length()>44,"Private copy imported");
+                    }finally{removeMonitor(picker);}
+                }finally{runOnMainSync(repaired::finish);waitForIdleSync();c.getContentResolver().delete(fixture,null,null);sessions.clear();}
 
                 File restoredSource=sessions.create();Files.copy(src.toPath(),restoredSource.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 sessions.save(new SessionStore.State(restoredSource,"Test.wav","Test",0,1000,1,0,false,false,false,0),true);
@@ -202,6 +267,17 @@ public final class RingInstrumentation extends Instrumentation {
             Thread.sleep(100);
         }
         throw new AssertionError("Expected UI text: "+text);
+    }
+    private void awaitWindowText(String text)throws InterruptedException{
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root!=null){
+                try{if(!root.findAccessibilityNodeInfosByText(text).isEmpty())return;}finally{root.recycle();}
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Expected dialog text: "+text);
     }
     /** Nonmusical deterministic PCM test pattern encoded by the platform AAC codec. */
     private static void encodeFixture(File file)throws Exception{
