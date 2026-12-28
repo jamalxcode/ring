@@ -83,3 +83,13 @@ This matrix records the implementation review and the checks covered by the work
 3. Promote download links only after the release gate and both APK downloads succeed.
 4. Monthly, select a visible improvement, update the version-specific note, and repeat
    the same checks. Keep owner-controlled signing credentials private.
+
+## Evaluation prerelease addendum (2.4.3)
+
+The existing UX regression gate also passed with the NewPipe compatibility
+build on Android 10 and 15. Its separate launcher label makes it distinguishable
+from Ring 2.4.2. The existing link confirmation presents a concise recognition
+result; it introduces no choice or background online operation. The app states
+that link recognition is not download permission. The existing source consent,
+progress, recovery, system permission and settings workflows remain intact.
+Live authorized import and physical-device behavior are still open verification items.

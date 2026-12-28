@@ -52,9 +52,9 @@ YouTube video. Further production work would require a permitted source and
 a separate verified integration, not a fallback after an access denial.
 
 
-## Installable 2.4.3 evaluation build (pending release gates)
+## Installable 2.4.3 evaluation build (published)
 
-The owner requested a test APK. The publishing workflow creates a separate
+The owner requested a test APK. The publishing workflow created a separate
 application ID and launcher label ("Ring Evaluation"); it can coexist with
 Ring 2.4.2. Files and private preferences are separate. Setting a ringtone still
 changes the device-wide default after the normal Android permission prompt.
@@ -63,9 +63,24 @@ On the existing permitted-source confirmation screen the evaluation build report
 whether NewPipe recognizes the canonical link locally. This is not live media
 resolution or a new download engine. No additional user choices are introduced.
 If a provider refuses the current permitted-source importer, the build does not
-retry with a different extractor. Stable downloads remain unchanged until the
-evaluation artifacts pass the release gates.
+retry with a different extractor. The stable download remains unchanged. The separate evaluation artifacts passed the release gates.
 
 The publishing workflow tests the existing ringtone editor, synthetic audio import,
 UX and local NewPipe check on Android 10 and 15, then validates both evaluation
 APK architectures and signatures.
+
+### Published evaluation APKs (28 December 2026)
+
+- [ARM64 evaluation APK (30,286,546 bytes)](https://github.com/jamalxcode/ring/releases/download/v2.4.3-newpipe-evaluation/Ring-2.4.3-newpipe-evaluation.apk)
+- [Universal evaluation APK (72,067,412 bytes)](https://github.com/jamalxcode/ring/releases/download/v2.4.3-newpipe-evaluation/Ring-2.4.3-universal-newpipe-evaluation.apk)
+- [Release, source, checksums and dependency inventory](https://github.com/jamalxcode/ring/releases/tag/v2.4.3-newpipe-evaluation)
+- [Release validation workflow](https://github.com/jamalxcode/ring/actions/runs/52230760349)
+
+Both Android 10 and 15 jobs passed the full release gate: `NEWPIPE_OFFLINE_PROBE=PASS`,
+`IMPORT_ENGINE=PASS`, `RING_TESTS=PASS` and `UX_SPECS=PASS`. Both APKs passed
+signature and package checks, and were retrieved from their public links and
+verified against their published SHA-256 checksums. The ARM64 evaluation APK is
+approximately 4.4 MB larger than the regular 2.4.2 ARM64 APK. The package audit
+verified all 484 ARM64 and 972 universal 64-bit ELF load segments have at least
+16 KiB alignment. No legacy FFmpeg binary is included. The published app remains
+an evaluation build and not a new production audio-download engine.
