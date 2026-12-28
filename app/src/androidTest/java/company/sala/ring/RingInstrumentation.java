@@ -150,9 +150,9 @@ public final class RingInstrumentation extends Instrumentation {
                         findInput(a.getWindow().getDecorView(),"Song or artist").setText("Test selection");
                         findText(a.getWindow().getDecorView(),"Search YouTube").performClick();
                     });
-                    awaitWindowText(c.getString(R.string.youtube_confirm_title));
+                    android.app.AlertDialog confirmation=awaitLinkDialog(a,c.getString(R.string.youtube_confirm_title));
                     check(selectedMonitor.getHits()==1,"Selected result delivered");
-                    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitForIdleSync();
+                    runOnMainSync(()->confirmation.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());waitForIdleSync();
                     runOnMainSync(()->{
                         check(visibleText(a,"Continue"),"Cancelled confirmation leaves link available");
                         check(visibleText(a,"Recent searches")&&visibleText(a,"Test selection"),"Recent queries available immediately");
@@ -268,16 +268,30 @@ public final class RingInstrumentation extends Instrumentation {
         }
         throw new AssertionError("Expected UI text: "+text);
     }
-    private void awaitWindowText(String text)throws InterruptedException{
-        long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+    /** Inspect the application's actual dialog window, not whichever emulator window has accessibility focus. */
+    private android.app.AlertDialog awaitLinkDialog(Activity activity,String title)throws Exception{
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("linkDialog");field.setAccessible(true);
+        long deadline=android.os.SystemClock.elapsedRealtime()+12000;
+        android.app.AlertDialog[] dialog={null};
         while(android.os.SystemClock.elapsedRealtime()<deadline){
-            android.view.accessibility.AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
-            if(root!=null){
-                try{if(!root.findAccessibilityNodeInfosByText(text).isEmpty())return;}finally{root.recycle();}
-            }
+            runOnMainSync(()->{
+                try{
+                    android.app.AlertDialog d=(android.app.AlertDialog)field.get(activity);
+                    if(d!=null&&d.isShowing()&&findText(d.getWindow().getDecorView(),title)!=null)dialog[0]=d;
+                }catch(IllegalAccessException e){throw new AssertionError(e);}
+            });
+            if(dialog[0]!=null)return dialog[0];
             Thread.sleep(100);
         }
-        throw new AssertionError("Expected dialog text: "+text);
+        StringBuilder state=new StringBuilder("Expected dialog: ").append(title);
+        runOnMainSync(()->{
+            try{
+                for(String name:new String[]{"externalRequest","waitingLink","busy","foreground","confirmLink","linkDialog","shares"}){
+                    java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);f.setAccessible(true);state.append("; ").append(name).append("=").append(f.get(activity));
+                }
+            }catch(ReflectiveOperationException e){state.append("; ").append(e);}
+        });
+        throw new AssertionError(state.toString());
     }
     /** Nonmusical deterministic PCM test pattern encoded by the platform AAC codec. */
     private static void encodeFixture(File file)throws Exception{

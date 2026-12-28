@@ -1,4 +1,5 @@
 name: Publish Ring 2.2.1 tested APKs
+# Validate the actual application confirmation window in instrumentation.
 on:
   push:
     branches: [main]
