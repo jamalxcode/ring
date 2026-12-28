@@ -160,3 +160,12 @@ An initial 2.2.1 release run failed to observe an authorization dialog through t
 ## Limitations
 
 The actual live YouTube website, permitted end-to-end remote audio downloads, device-to-device migration and manufacturer-specific ringtone behavior still require physical-device testing. The APKs are debug-signed test builds; upgrading an existing differently signed test installation can require uninstalling it first. No protected external music was fetched for testing.
+
+## 2.4.3 separate NewPipe evaluation release (28 December 2026)
+
+[Release](https://github.com/jamalxcode/ring/releases/tag/v2.4.3-newpipe-evaluation) · [Validation workflow](https://github.com/jamalxcode/ring/actions/runs/52230760349)
+
+- Both Android 10 and Android 15 instrumentation gates passed: `NEWPIPE_OFFLINE_PROBE=PASS`, `IMPORT_ENGINE=PASS`, `RING_TESTS=PASS`, `UX_SPECS=PASS`.
+- The evaluation app has its own package ID, launcher label, private session/preferences and saved-sound folder. The local link recognition result appears in the existing confirmation without a new interaction.
+- The existing authorized-source engine, local generated audio conversion and system tone behavior were regression tested. Live media downloads were not tested.
+- Debug-signed ARM64 and universal evaluation APKs passed signature, package/version, engine digest, native-alignment and download checksum checks. The regular Ring 2.4.2 APK remains untouched.

@@ -106,3 +106,15 @@ The [release workflow](https://github.com/jamalxcode/ring/actions/runs/522219034
 passed the actual embedded-engine fixture, ringtone regressions and UX checks
 on Android 10 and 15. The ARM64 and universal APKs were published and the README
 download links promoted after verification. [Release 2.4.2](https://github.com/jamalxcode/ring/releases/tag/v2.4.2-test).
+
+### NewPipe evaluation and separate APK (28 December 2026)
+
+After the owner reported that a regular YouTube video could not be imported,
+the team compared ten open-source candidates and selected NewPipeExtractor
+for a compatibility evaluation, not as a fallback after content-access denial.
+NewPipe v0.27.2 passed the isolated Android 10 and 15 offline tests.
+The owner requested an APK and updated documentation. A separate Ring
+Evaluation 2.4.3 prerelease was built with local link recognition and the
+original permitted-source media importer, and full regression tests with
+generated local audio. This does not verify live online media availability.
+[Evaluation release](https://github.com/jamalxcode/ring/releases/tag/v2.4.3-newpipe-evaluation) · [CI](https://github.com/jamalxcode/ring/actions/runs/52230760349).

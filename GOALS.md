@@ -99,3 +99,12 @@ with a permitted source; the known old-engine and native-alignment defects were 
 
 These are open goals rather than claims of completion. Background processing is
 bounded and does not resume incomplete work after a force-stop or process death.
+
+## NewPipe evaluation milestone
+
+The separate 2.4.3 evaluation prerelease verifies dependency compatibility,
+local link handling and coexistence with the current app. Integration of a
+new production online importer remains an open milestone requiring an actual
+authorized downloadable source and end-to-end testing. The original verified
+2.4.2 download remains available. No new account, conversion server or developer
+configuration is required on the user's phone.

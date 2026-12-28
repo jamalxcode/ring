@@ -157,3 +157,15 @@ replaced atomically. No runtime engine download. Denied access, unavailable
 formats, storage and network failures have separate recovery messages; the saved
 file alternative and previous editing session remain available. No provider
 restrictions are bypassed.
+
+## 2.4.3 NewPipe evaluation (separate prerelease)
+
+The optional evaluation app includes NewPipeExtractor v0.27.2 and desugared NIO
+compatibility support. Its app ID, launcher label, private data and published
+sound folder are separate so the 2.4.2 app can remain installed. The existing
+import permission confirmation displays the result of local NewPipe recognition
+of the canonical video URL, never an additional network stream acquisition.
+The current allowed-source importer remains unchanged; no fallback is triggered
+after access denial. Android's device-wide ringtone, notification and alarm
+defaults still require the normal explicit user action and permission.
+See the [evaluation report](https://github.com/jamalxcode/ring/blob/newpipe-evaluation/NEWPIPE_EVALUATION.md).
