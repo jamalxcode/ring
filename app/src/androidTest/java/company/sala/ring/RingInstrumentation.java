@@ -187,7 +187,8 @@ public final class RingInstrumentation extends Instrumentation {
                     check(!visibleText(a,"Choose your favourite part"),"Editor hidden without audio");
                     findText(a.getWindow().getDecorView(),"Paste a link").performClick();
                     check(visibleText(a,"Continue"),"Link controls expand");
-                    findText(a.getWindow().getDecorView(),"Hide link").performClick();
+                    a.onBackPressed();
+                    check(visibleText(a,"Search YouTube")&&!visibleText(a,"Hide link"),"Back closes expanded link form without exiting Ring");
                 });
                 openHomeMore(a,0);
                 awaitText(a,"No saved ringtones yet. Create one to see it here.");
@@ -234,6 +235,7 @@ public final class RingInstrumentation extends Instrumentation {
                     check(visibleText(restored,"Choose your favourite part"),"Restored editor visible on demand");
                     check(visibleText(restored,"Preview"),"Preview visible");
                     check(visibleText(restored,"Set ringtone"),"Set action visible");
+                    check(((android.widget.Spinner)field(restored,"categoryPicker")).isShown()&&((android.view.View)field(restored,"durationChoice")).isShown(),"Native simple editor selectors");
                     check(!visibleText(restored,"Sound name"),"Advanced controls hidden");
                     findText(restored.getWindow().getDecorView(),"More options").performClick();
                     check(!visibleText(restored,"Sound name"),"Name options collapsed separately");
@@ -287,8 +289,13 @@ public final class RingInstrumentation extends Instrumentation {
                 // Full history must not displace primary source choices or appear without matching query.
                 List<String> seeded=java.util.stream.IntStream.rangeClosed(1,20).mapToObj(i->"Local QA recording "+i).collect(java.util.stream.Collectors.toList());
                 c.getSharedPreferences("ring-search",Context.MODE_PRIVATE).edit().putString("recent",String.join("\n",seeded)).commit();
+                UxFeedback.prefs(c).edit().putString("seenVersion","2.3.1").putBoolean("onboardingDone",true).commit();
                 Activity historyHome=startActivitySync(launch);awaitText(historyHome,"Choose a song or video to get started.");
                 runOnMainSync(()->{
+                    check(visibleText(historyHome,c.getString(R.string.whats_new)),"Update note visible on version change");
+                    check(visibleText(historyHome,"Search YouTube"),"Update note is nonblocking");
+                    findText(historyHome.getWindow().getDecorView(),"Dismiss").performClick();
+                    check(!visibleText(historyHome,c.getString(R.string.whats_new)),"Update note dismisses");
                     check(!visibleText(historyHome,"Local QA recording 1"),"History no longer expands default home");
                     for(String title:new String[]{"Search YouTube","Choose a song or video","Paste a link","More"}){
                         android.view.View v=findText(historyHome.getWindow().getDecorView(),title);android.graphics.Rect rect=new android.graphics.Rect();
@@ -329,13 +336,36 @@ public final class RingInstrumentation extends Instrumentation {
                 // The system notification and service lifetime are tested with a synthetic bounded task:
                 // no remote audio, no protected media and no reliance on a network connection.
                 Activity background=startActivitySync(launch);awaitText(background,c.getString(R.string.ready_home));
-                Object token=new Object();android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);
+                android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);
                 check(TaskService.canNotify(c),"Notification permission granted by QA workflow");
-                runOnMainSync(()->check(TaskService.begin(c,token,c.getString(R.string.copying_audio)),"User-started foreground service allowed"));
+                JobControl[] job={null};
+                runOnMainSync(()->{
+                    try{
+                        java.lang.reflect.Method begin=MainActivity.class.getDeclaredMethod("begin",int.class);begin.setAccessible(true);
+                        job[0]=(JobControl)begin.invoke(background,R.string.importing);
+                        java.lang.reflect.Method support=MainActivity.class.getDeclaredMethod("supportBackground",JobControl.class,int.class);support.setAccessible(true);support.invoke(background,job[0],R.string.importing);
+                        check(Boolean.TRUE.equals(field(background,"backgroundJob")),"User-started foreground service allowed");
+                    }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                });
                 awaitNotification(nm,TaskService.WORK_ID,true);
-                runOnMainSync(()->{TaskService.progress(c,token,c.getString(R.string.processing_audio),42);background.moveTaskToBack(true);});
+                runOnMainSync(()->background.onBackPressed());
+                android.app.AlertDialog working=awaitDialog(background,"workingBackDialog",c.getString(R.string.work_in_progress));
+                runOnMainSync(()->{
+                    check(working.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).isShown(),"Back offers continued background work");
+                    working.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+                    check(Boolean.TRUE.equals(field(background,"busy")),"Keep waiting does not cancel");
+                });waitForIdleSync();
+                runOnMainSync(()->background.onBackPressed());
+                android.app.AlertDialog leave=awaitDialog(background,"workingBackDialog",c.getString(R.string.work_in_progress));capture("13-background-back");
+                runOnMainSync(()->{
+                    TaskService.progress(c,job[0],c.getString(R.string.processing_audio),42);
+                    leave.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
+                });
                 Thread.sleep(1000);
-                runOnMainSync(()->TaskService.finish(c,token,c.getString(R.string.background_done),true));
+                runOnMainSync(()->{
+                    try{java.lang.reflect.Method finish=MainActivity.class.getDeclaredMethod("finish",JobControl.class,String.class);finish.setAccessible(true);finish.invoke(background,job[0],c.getString(R.string.background_done));}
+                    catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                });
                 awaitNotification(nm,TaskService.WORK_ID,false);awaitNotification(nm,TaskService.RESULT_ID,true);
                 nm.cancel(TaskService.RESULT_ID);
                 runOnMainSync(background::finish);waitForIdleSync();

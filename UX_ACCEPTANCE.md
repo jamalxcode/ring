@@ -1,4 +1,4 @@
-# Ring 2.4.0 user-experience acceptance
+# Ring 2.4.1 user-experience acceptance
 
 The five design requirements apply to Ring-owned controls. Platform permission screens,
 the Android document picker, and the embedded YouTube website remain platform/vendor
@@ -23,7 +23,7 @@ required before promoting the APK; hardware-dependent checks are explicitly open
 | Success | Confirmation check, stronger haptic only after committed sound | Not applicable | Test, undo, edit, new task and library | Test preparation has progress; playback is user-initiated | Make another primary; up to four secondary actions |
 | My Ringtones / review | Buttons and native confirmation | Actual saved sounds, no invented recommendations | Preview, Use again, More per item; individual delete confirmation | List-shaped skeleton and progress, retry on failure | Three actions per saved item, refresh and import at screen level; repeated list rows are intentional |
 | Settings / More help | Muting button effects persists, system haptics unchanged | Reopen quick guide; update notice is not a blocker | Native check box, native Android notification/sound settings | No blocking network operation | Five top-level choices; rarely used actions nested |
-| Background task / return | In-app immediate progress, no extra sounds by default | Not applicable | Android notification opens Ring; no new gesture | Foreground service progress and optional silent completion notification | Cancel, optional notify action; no lock-in |
+| Background task / return | In-app immediate progress, no extra sounds by default | Not applicable | Android notification opens Ring; no new gesture | Foreground service progress and optional silent completion notification | Cancel, optional notify action; Back offers keep waiting or continue in background |
 
 ## Acceptance gaps and exceptions
 

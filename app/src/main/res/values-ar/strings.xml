@@ -268,4 +268,9 @@
     <string name="background_done">الصوت جاهز. افتح Ring لمشاهدته.</string>
     <string name="search_loading">جارٍ تحميل نتائج يوتيوب…</string>
     <string name="search_loading_long">في انتظار اكتمال تحميل يوتيوب…</string>
+    <string name="work_in_progress">العمل قيد التنفيذ</string>
+    <string name="work_back_help">واصل الانتظار أو ألغِ العمل غير المكتمل. يمكن أيضًا للمهام المدعومة المتابعة في الخلفية.</string>
+    <string name="keep_waiting">مواصلة الانتظار</string>
+    <string name="keep_background">المتابعة في الخلفية</string>
+    <string name="library_unavailable">تعذّر تحديث الأصوات المحفوظة.</string>
 </resources>

@@ -260,4 +260,9 @@
     <string name="background_done">Your sound is ready. Open Ring to see it.</string>
     <string name="search_loading">Loading YouTube results…</string>
     <string name="search_loading_long">Waiting for YouTube to finish loading…</string>
+    <string name="work_in_progress">Work in progress</string>
+    <string name="work_back_help">Keep waiting, or cancel the unfinished work. A supported task can also continue in the background.</string>
+    <string name="keep_waiting">Keep waiting</string>
+    <string name="keep_background">Work in background</string>
+    <string name="library_unavailable">Could not refresh saved sounds.</string>
 </resources>

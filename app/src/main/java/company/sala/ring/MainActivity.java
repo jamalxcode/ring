@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
     private final ArrayList<View> controls=new ArrayList<>(),libraryControls=new ArrayList<>();
     private final ArrayDeque<Share> shares=new ArrayDeque<>();
     private final int[] categories={RingtoneManager.TYPE_RINGTONE,RingtoneManager.TYPE_NOTIFICATION,RingtoneManager.TYPE_ALARM};
-    private Page page=Page.HOME,returnPage=Page.HOME,initialPage=Page.HOME;
+    private Page page=Page.HOME,returnPage=Page.HOME,initialPage=Page.HOME,libraryReturn=Page.HOME;
     private LinearLayout home,editor,success,library,settings,linkPanel,advancedPanel,trackPanel,suggestBox,libraryItems,actions,editorBody,editorLeft,editorRight,editorChoice,homeTools,audioOptions,storageOptions,recoveryActions;
     private ScrollView scroll;
     private EditText link,name;
@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
     
     private List<String> recentSearches=java.util.Collections.emptyList();
     private boolean audioOptionsOpen,storageOptionsOpen,suggestionsOpen,successFromEditor;
-    private AlertDialog historyDialog,durationDialog,settingsMoreDialog,toneMoreDialog;
+    private AlertDialog historyDialog,durationDialog,settingsMoreDialog,toneMoreDialog,workingBackDialog;
     private Runnable activeRetry,failedRetry;
     private boolean activeFileRecovery,failedFileRecovery,reviewingSounds;
     private int externalRequest;
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);sessions=new SessionStore(this);audio=getSystemService(AudioManager.class);
         if(state!=null){
-            try{initialPage=Page.valueOf(state.getString("page","HOME"));}catch(Exception ignored){}
+            try{initialPage=Page.valueOf(state.getString("page","HOME"));libraryReturn=Page.valueOf(state.getString("libraryReturn","HOME"));}catch(Exception ignored){}
             advancedOpen=state.getBoolean("advancedOpen");linksOpen=state.getBoolean("linksOpen");audioOptionsOpen=state.getBoolean("audioOptionsOpen");storageOptionsOpen=state.getBoolean("storageOptionsOpen");suggestionsOpen=state.getBoolean("suggestionsOpen");reviewingSounds=state.getBoolean("reviewingSounds");
             restoredLinkConfirmation=state.getString("confirmLink");
             waitingLink=restoredLinkConfirmation==null&&linksOpen&&state.getBoolean("waitingLink");
@@ -130,7 +130,7 @@ public final class MainActivity extends Activity {
         consumeIntent(intent);
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("page",page.name());out.putString("link",link.getText().toString());out.putString("searchQuery",searchInput.getText().toString());
+        super.onSaveInstanceState(out);out.putString("page",page.name());out.putString("libraryReturn",libraryReturn.name());out.putString("link",link.getText().toString());out.putString("searchQuery",searchInput.getText().toString());
         out.putBoolean("audioOptionsOpen",audioOptionsOpen);out.putBoolean("storageOptionsOpen",storageOptionsOpen);out.putBoolean("suggestionsOpen",suggestionsOpen);out.putBoolean("reviewingSounds",reviewingSounds);
         out.putBoolean("advancedOpen",advancedOpen);out.putBoolean("linksOpen",linksOpen);out.putBoolean("waitingLink",waitingLink);
         out.putInt("externalRequest",externalRequest);
@@ -392,13 +392,23 @@ public final class MainActivity extends Activity {
         scroll.post(()->scroll.scrollTo(0,0));refreshControls();
     }
     private void navigateBack(){
-        if(busy||pendingPermission!=null||externalRequest!=0){if(busy)cancelOperation();return;}
-        if(page==Page.HOME){super.onBackPressed();return;}
+        if(busy){showWorkingBack();return;}
+        if(pendingPermission!=null||externalRequest!=0)return;
+        if(page==Page.HOME){if(linksOpen){setLinksOpen(false);message("");}else super.onBackPressed();return;}
         if(page==Page.SETTINGS){showPage(returnPage);message("");return;}
-        if(page==Page.LIBRARY&&reviewingSounds){reviewingSounds=false;showPage(Page.SETTINGS);message("");return;}
+        if(page==Page.LIBRARY){if(reviewingSounds){reviewingSounds=false;showPage(Page.SETTINGS);}else showPage(libraryReturn==Page.SUCCESS&&successUri!=null?Page.SUCCESS:Page.HOME);message("");return;}
+        if(page==Page.SUCCESS&&successFromEditor&&source!=null){showPage(Page.EDITOR);message("");return;}
+        if(page==Page.SUCCESS&&!successFromEditor){libraryReturn=Page.HOME;reviewingSounds=false;showPage(Page.LIBRARY);loadLibrary();return;}
         showPage(Page.HOME);message("");
     }
     @Override public void onBackPressed(){navigateBack();}
+    private void showWorkingBack(){
+        if(workingBackDialog!=null&&workingBackDialog.isShowing())return;
+        JobControl job=active;AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(R.string.work_in_progress).setMessage(R.string.work_back_help)
+                .setNegativeButton(R.string.keep_waiting,null).setPositiveButton(R.string.cancel_operation,(d,w)->{if(active==job)cancelOperation();});
+        if(backgroundJob)builder.setNeutralButton(R.string.keep_background,(d,w)->{if(active==job)moveTaskToBack(true);});
+        workingBackDialog=builder.create();workingBackDialog.setOnDismissListener(d->workingBackDialog=null);workingBackDialog.show();
+    }
     private void setLinksOpen(boolean open){
         linksOpen=open;homeSources.setVisibility(open?View.GONE:View.VISIBLE);linkPanel.setVisibility(open?View.VISIBLE:View.GONE);linkToggle.setText(open?R.string.hide_link:R.string.paste_link);
         if(homeTools!=null){refreshControls();refreshFreshness();}
@@ -433,7 +443,7 @@ public final class MainActivity extends Activity {
         if(install==null||progress==null||restoreMenu==null)return;
         boolean available=!busy&&pendingPermission==null&&externalRequest==0,loaded=source!=null&&!tracks.isEmpty()&&available;
         for(View v:controls)v.setEnabled(available);
-        if(back!=null)back.setEnabled(available);
+        if(back!=null)back.setEnabled(available||busy);
         continueClip.setVisibility(source==null||linksOpen?View.GONE:View.VISIBLE);
         trackPanel.setVisibility(tracks.size()>1?View.VISIBLE:View.GONE);track.setEnabled(loaded&&tracks.size()>1);
         waveform.setEnabled(loaded);start.setEnabled(loaded&&start.getMax()>0);length.setEnabled(loaded&&length.getMax()>1);
@@ -539,9 +549,10 @@ public final class MainActivity extends Activity {
     private void finish(JobControl job,String text){
         if(destroyed||active!=job)return;
         if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;
+        if(workingBackDialog!=null)workingBackDialog.dismiss();
         if(offerNotification!=null)ui.removeCallbacks(offerNotification);offerNotification=null;notifyReady.setVisibility(View.GONE);
         if(backgroundJob)TaskService.finish(this,job,text.isEmpty()?t(R.string.background_done):text,!foreground);backgroundJob=false;
-        active=null;busy=false;librarySkeleton.setVisibility(View.GONE);libraryItems.setVisibility(View.VISIBLE);message(text);refreshControls();ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
+        active=null;busy=false;if(librarySkeleton.isShown()&&!text.isEmpty())libraryHeading.setText(t(R.string.library_unavailable));librarySkeleton.setVisibility(View.GONE);libraryItems.setVisibility(View.VISIBLE);message(text);refreshControls();ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
     }
     private void problem(String detail,int label){
         message(t(label));technicalDetail=detail==null?"":detail;refreshControls();
@@ -581,7 +592,7 @@ public final class MainActivity extends Activity {
                         else showPage(Page.HOME);
                         finish(job,t(badSession?R.string.session_invalid:state==null?R.string.ready_home:R.string.restored_session)+(recoveryWarning?" "+t(R.string.recovery_warning):""));
                         refreshFreshness();if(state!=null)startAnalysis();
-                        if(initialPage==Page.LIBRARY&&pendingPermission==null&&!waitingLink&&restoredLinkConfirmation==null&&externalRequest==0)openLibrary();
+                        if(initialPage==Page.LIBRARY&&pendingPermission==null&&!waitingLink&&restoredLinkConfirmation==null&&externalRequest==0){showPage(Page.LIBRARY);loadLibrary();}
                         else if(initialPage==Page.SETTINGS&&pendingPermission==null&&restoredLinkConfirmation==null&&externalRequest==0)showPage(Page.SETTINGS);
                     }catch(Exception e){fail(job,e,R.string.error_general);}
                 });
@@ -686,7 +697,7 @@ public final class MainActivity extends Activity {
             else new AlertDialog.Builder(this).setTitle(R.string.show_guide).setMessage(t(R.string.onboard_steps)).setPositiveButton(R.string.ok,null).show();
         }).setNegativeButton(R.string.cancel,null).create();settingsMoreDialog.show();
     }
-    private static final String UX_VERSION="2.4.0";
+    private static final String UX_VERSION="2.4.1";
     private boolean existingInstall(){
         try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);return info.lastUpdateTime>info.firstInstallTime||!recentSearches.isEmpty()||source!=null;}
         catch(Exception ignored){return !recentSearches.isEmpty();}
@@ -924,12 +935,12 @@ public final class MainActivity extends Activity {
         });
     }
     private void showSuccess(Uri uri,int type,String title){
-        if(foreground)UxFeedback.confirmed(install);successUri=uri;successType=type;successTitle=title;successBody.setText(t(R.string.success_body,title,soundName(type)));showPage(Page.SUCCESS);
+        if(foreground)UxFeedback.confirmed(getWindow().getDecorView());successUri=uri;successType=type;successTitle=title;successBody.setText(t(R.string.success_body,title,soundName(type)));showPage(Page.SUCCESS);
     }
     private void performRestore(int selected){
         stopPlayback(null);JobControl job=begin(R.string.undoing);if(job==null)return;
         WORKER.execute(()->{try{
-            ToneStore.restore(getApplicationContext(),selected,job);runOnUiThread(()->{if(destroyed||active!=job)return;if(page==Page.SUCCESS)showPage(Page.HOME);finish(job,t(R.string.undo_done));});
+            ToneStore.restore(getApplicationContext(),selected,job);runOnUiThread(()->{if(destroyed||active!=job)return;if(foreground)UxFeedback.confirmed(getWindow().getDecorView());if(page==Page.SUCCESS)showPage(Page.HOME);finish(job,t(R.string.undo_done));});
         }catch(Exception e){fail(job,e,R.string.error_restore);}});
     }
 
@@ -998,7 +1009,7 @@ public final class MainActivity extends Activity {
 
     private record LibraryRow(Button play,String key){}
     private final ArrayList<LibraryRow> libraryRows=new ArrayList<>();
-    private void openLibrary(){reviewingSounds=false;showPage(Page.LIBRARY);loadLibrary();}
+    private void openLibrary(){if(page!=Page.LIBRARY)libraryReturn=page;reviewingSounds=false;showPage(Page.LIBRARY);loadLibrary();}
     private void loadLibrary(){
         stopPlayback(null);JobControl job=begin(R.string.library_loading);if(job==null)return;activeRetry=this::loadLibrary;libraryHeading.setText(R.string.library_loading);libraryItems.setVisibility(View.GONE);librarySkeleton.setVisibility(View.VISIBLE);
         WORKER.execute(()->{try{
@@ -1068,7 +1079,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){foreground=false;if(pendingPermission!=null)permissionPaused=true;super.onPause();}
     @Override protected void onStop(){stopPlayback(null);saveSession(false);super.onStop();}
     @Override protected void onDestroy(){
-        destroyed=true;if(offerNotification!=null)ui.removeCallbacks(offerNotification);if(backgroundJob&&active!=null)TaskService.finish(this,active,"",false);if(moreDialog!=null)moreDialog.dismiss();if(historyDialog!=null)historyDialog.dismiss();if(durationDialog!=null)durationDialog.dismiss();if(settingsMoreDialog!=null)settingsMoreDialog.dismiss();if(toneMoreDialog!=null)toneMoreDialog.dismiss();if(linkDialog!=null)linkDialog.dismiss();cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
+        destroyed=true;if(offerNotification!=null)ui.removeCallbacks(offerNotification);if(backgroundJob&&active!=null)TaskService.finish(this,active,"",false);if(workingBackDialog!=null)workingBackDialog.dismiss();if(moreDialog!=null)moreDialog.dismiss();if(historyDialog!=null)historyDialog.dismiss();if(durationDialog!=null)durationDialog.dismiss();if(settingsMoreDialog!=null)settingsMoreDialog.dismiss();if(toneMoreDialog!=null)toneMoreDialog.dismiss();if(linkDialog!=null)linkDialog.dismiss();cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
         if(!busy)invalidateCache();if(timeout!=null)ui.removeCallbacks(timeout);shares.clear();super.onDestroy();
     }
 }
