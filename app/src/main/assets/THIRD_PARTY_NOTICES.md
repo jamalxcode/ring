@@ -1,6 +1,6 @@
 # Ring open-source notices and corresponding source
 
-Ring 2.1.0 is released under the GNU General Public License, version 3. See
+Ring 2.2.0 is released under the GNU General Public License, version 3. See
 [LICENSE](LICENSE). Third-party components retain their own copyrights and
 license terms. Ring is not affiliated with YouTube, Google, or the upstream
 media-tool projects. Import only audio you own or that is in the public domain,
@@ -10,7 +10,7 @@ where downloading is permitted.
 
 The source code, Gradle build scripts, tests and automated APK build procedure
 are available from the Ring repository at the exact release tag:
-https://github.com/jamalxcode/ring/tree/v2.1.0-test
+https://github.com/jamalxcode/ring/tree/v2.2.0-test
 
 The release includes a source archive of this tree. Build instructions are in
 README.md and the Gradle and GitHub Actions configuration in this repository.

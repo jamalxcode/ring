@@ -2,10 +2,6 @@
     <string name="app_name">Ring</string>
     <string name="home_title">Make a ringtone</string>
     <string name="home_intro">Find audio on YouTube, choose a file, or paste a link.</string>
-    <string name="browse_youtube">Choose on YouTube</string>
-    <string name="browse_youtube_hint">Find a video you are allowed to download. Tap Share, then Ring.</string>
-    <string name="browse_youtube_return">Choose a video on YouTube, then tap Share and select Ring. You can also copy its link and paste it here.</string>
-    <string name="browse_youtube_error">Could not open YouTube. Open YouTube in your browser and share or copy the video link.</string>
     <string name="choose_file">Choose a song or video</string>
     <string name="choose_hint">From your phone or cloud files</string>
     <string name="paste_link">Paste a link</string>
@@ -188,4 +184,20 @@
     <string name="youtube_single">Paste a link to one YouTube video, not a playlist or channel.</string>
     <string name="youtube_importing">Preparing and importing permitted audio on your phone…</string>
     <string name="youtube_error">Could not import the audio. Check your connection or import an authorized saved file.</string>
+    <string name="search_hint">Song or artist</string>
+    <string name="search_action">Search YouTube</string>
+    <string name="search_hint_detail">Find a video you are allowed to download without leaving Ring.</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_suggestions">Suggestions from your searches</string>
+    <string name="search_clear">Clear search history</string>
+    <string name="search_empty">Enter a song or artist to search.</string>
+    <string name="search_results">YouTube search</string>
+    <string name="search_back">Back</string>
+    <string name="search_browser">Browser</string>
+    <string name="search_pick_hint">Choose a video you have permission to download.</string>
+    <string name="search_use_video">Use this video</string>
+    <string name="search_selected_hint">Use this video to return to Ring and confirm the import.</string>
+    <string name="search_external_hint">This link is outside YouTube. Use Browser if needed.</string>
+    <string name="search_web_error">YouTube could not load here. Try Browser or go back to search again.</string>
+    <string name="search_start_error">Search could not open. Try again or paste a video link.</string>
 </resources>

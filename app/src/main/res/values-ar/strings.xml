@@ -2,10 +2,6 @@
     <string name="app_name">Ring</string>
     <string name="home_title">أنشئ نغمة رنين</string>
     <string name="home_intro">ابحث عن صوت في YouTube أو اختر ملفًا أو الصق رابطًا.</string>
-    <string name="browse_youtube">اختر من YouTube</string>
-    <string name="browse_youtube_hint">ابحث عن فيديو يُسمح بتنزيله، ثم اضغط مشاركة واختر Ring.</string>
-    <string name="browse_youtube_return">اختر فيديو في YouTube ثم اضغط مشاركة واختر Ring. يمكنك أيضًا نسخ رابطه ولصقه هنا.</string>
-    <string name="browse_youtube_error">تعذر فتح YouTube. افتحه في المتصفح وشارك رابط الفيديو أو انسخه.</string>
     <string name="choose_file">اختر أغنية أو فيديو</string>
     <string name="choose_hint">من هاتفك أو ملفاتك السحابية</string>
     <string name="paste_link">الصق رابطًا</string>
@@ -188,4 +184,20 @@
     <string name="youtube_single">الصق رابط فيديو YouTube واحد، وليس قائمة تشغيل أو قناة.</string>
     <string name="youtube_importing">جارٍ إعداد واستيراد الصوت المسموح به على هاتفك…</string>
     <string name="youtube_error">تعذر استيراد الصوت. تحقق من الاتصال أو اختر ملفًا محفوظًا ومسموحًا باستخدامه.</string>
+    <string name="search_hint">اسم الأغنية أو الفنان</string>
+    <string name="search_action">ابحث في YouTube</string>
+    <string name="search_hint_detail">ابحث عن فيديو يُسمح بتنزيله دون مغادرة Ring.</string>
+    <string name="search_recent">عمليات البحث الأخيرة</string>
+    <string name="search_suggestions">اقتراحات من عمليات البحث السابقة</string>
+    <string name="search_clear">مسح سجل البحث</string>
+    <string name="search_empty">أدخل اسم أغنية أو فنان للبحث.</string>
+    <string name="search_results">بحث YouTube</string>
+    <string name="search_back">رجوع</string>
+    <string name="search_browser">المتصفح</string>
+    <string name="search_pick_hint">اختر فيديو لديك إذن بتنزيله.</string>
+    <string name="search_use_video">استخدم هذا الفيديو</string>
+    <string name="search_selected_hint">استخدم هذا الفيديو للعودة إلى Ring وتأكيد الاستيراد.</string>
+    <string name="search_external_hint">هذا الرابط خارج YouTube. استخدم المتصفح عند الحاجة.</string>
+    <string name="search_web_error">تعذر تحميل YouTube هنا. جرّب المتصفح أو ارجع للبحث من جديد.</string>
+    <string name="search_start_error">تعذر فتح البحث. حاول مجددًا أو الصق رابط فيديو.</string>
 </resources>

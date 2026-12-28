@@ -1,6 +1,6 @@
-# Ring 2.1.0
+# Ring 2.2.0
 
-**[Download Ring 2.1.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk)**
+**[Download latest published Ring 2.1.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk)**
 
 [Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.1.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.1.0-test/Ring-2.1.0-source.tar.gz)
 
@@ -11,9 +11,17 @@ and set it as a phone ringtone, notification or alarm. Ring converts audio on
 the device, without accounts, ads or a conversion service.
 
 ## Make a ringtone
-1. Open Ring and tap **Choose on YouTube**. Browse in the YouTube app or browser,
-   select a permitted video, and tap **Share → Ring**. Ring presents the import
-   confirmation automatically. Alternatively, choose a saved file or paste a link.
+1. Type a song or artist in Ring and tap **Search YouTube** (or the keyboard
+   search key). Recently used queries appear below the search field; matching
+   suggestions appear as you type. Tap a result in the official YouTube mobile
+   site within Ring, or **Use this video** if its video page opens.
+   Ring presents the permitted-import confirmation automatically. If YouTube
+   cannot load in the app, use **Browser** or paste a link. You can also choose
+   a saved file.
+   Search history is stored locally, limited to 20 searches, and can be
+   cleared in one tap. Suggestions use this history rather than a remote
+   autocomplete service. Explicit searches are sent directly to YouTube;
+   its mobile site may use cookies. No search API key is required.
 2. Ring opens the editor automatically. The first 30 seconds (or the entire
    shorter file) are ready to use. As background analysis completes, Ring can
    suggest up to three measured non-silent sections and automatically select

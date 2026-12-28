@@ -33,7 +33,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity {
-    private static final int PICK=10,WRITE_SETTINGS=11;
+    private static final int PICK=10,WRITE_SETTINGS=11,SEARCH=12;
     private static final int BG=Color.rgb(16,16,27),CARD=Color.rgb(31,30,48);
     private static final int TEXT=Color.rgb(248,246,255),MUTED=Color.rgb(188,185,207),PURPLE=Color.rgb(175,162,255);
     private static final long TIMEOUT_MS=180_000;
@@ -51,7 +51,10 @@ public final class MainActivity extends Activity {
     private Page page=Page.HOME,returnPage=Page.HOME,initialPage=Page.HOME;
     private LinearLayout home,editor,success,library,settings,linkPanel,advancedPanel,trackPanel,suggestBox,libraryItems,actions;
     private ScrollView scroll;
-    private EditText link,name;
+    private EditText link,name,searchInput;
+    private LinearLayout searchSuggestions;
+    private final ArrayList<View> searchControls=new ArrayList<>();
+    private List<String> recentSearches=java.util.Collections.emptyList();
     private TextView sourceLabel,segmentLabel,status,waveHint,sourceTime,volumeLabel,successBody,libraryHeading;
     private SeekBar start,length,gain;
     private ProgressBar progress;
@@ -96,13 +99,15 @@ public final class MainActivity extends Activity {
                 pendingPermission=new PermissionFlow.Request(restore,type,selection,key);permissionPaused=true;
             }
         }
+        recentSearches=SearchHistory.decode(getSharedPreferences("ring-search",MODE_PRIVATE).getString("recent",""));
         buildUi();
-        if(state!=null)link.setText(state.getString("link",""));
+        if(state!=null){link.setText(state.getString("link",""));searchInput.setText(state.getString("searchQuery",""));}
+        renderSearchSuggestions();
         startup();consumeIntent(getIntent());
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);consumeIntent(intent);}
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putString("page",page.name());out.putString("link",link.getText().toString());
+        super.onSaveInstanceState(out);out.putString("page",page.name());out.putString("link",link.getText().toString());out.putString("searchQuery",searchInput.getText().toString());
         out.putBoolean("advancedOpen",advancedOpen);out.putBoolean("linksOpen",linksOpen);out.putBoolean("waitingLink",waitingLink);
         out.putInt("successType",successType);out.putString("successTitle",successTitle);
         if(successUri!=null)out.putString("successUri",successUri.toString());
@@ -171,8 +176,21 @@ public final class MainActivity extends Activity {
         heading(home,R.string.home_title);
         help(home,R.string.home_intro);
         LinearLayout importCard=group(home);
-        add(importCard,button(R.string.browse_youtube,true,this::browseYouTube),0);
-        help(importCard,R.string.browse_youtube_hint);
+        searchInput=field(R.string.search_hint);
+        searchInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        searchInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchInput.setOnEditorActionListener((v,action,event)->{
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){searchYouTube(searchInput.getText().toString());return true;}return false;
+        });
+        add(importCard,searchInput,0);
+        add(importCard,button(R.string.search_action,true,()->searchYouTube(searchInput.getText().toString())),4);
+        searchSuggestions=column();add(importCard,searchSuggestions,3);
+        searchInput.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable s){renderSearchSuggestions();}
+        });
+        help(importCard,R.string.search_hint_detail);
         homeChoose=button(R.string.choose_file,false,this::chooseFile);add(importCard,homeChoose,9);help(importCard,R.string.choose_hint);
         linkToggle=button(R.string.paste_link,false,()->{
             setLinksOpen(!linksOpen);if(linksOpen&&link.getText().length()==0)pasteLink(false);
@@ -492,13 +510,44 @@ public final class MainActivity extends Activity {
                     catch(IOException e){problem(e.getMessage(),R.string.error_storage);}
                 }).setNegativeButton(R.string.cancel,null).show();
     }
-    private void browseYouTube(){
-        // Android opens the official YouTube app when installed, otherwise a browser.
-        // The existing share target receives the selected video URL on return.
-        waitingLink=false;stopPlayback(null);setLinksOpen(true);
-        message(t(R.string.browse_youtube_return));
-        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/")));}
-        catch(Exception e){problem(e.getMessage(),R.string.browse_youtube_error);}
+    private void renderSearchSuggestions(){
+        if(searchSuggestions==null)return;
+        controls.removeAll(searchControls);searchControls.clear();searchSuggestions.removeAllViews();
+        String query=SearchHistory.normalize(searchInput.getText().toString());
+        List<String> matches=SearchHistory.suggest(recentSearches,query,4);
+        if(!matches.isEmpty()){
+            add(searchSuggestions,text(t(query.isEmpty()?R.string.search_recent:R.string.search_suggestions),14,MUTED,true),6);
+            for(String item:matches){
+                Button b=buttonText(item,false,()->{searchInput.setText(item);searchYouTube(item);});
+                searchControls.add(b);add(searchSuggestions,b,2);
+            }
+        }
+        if(!recentSearches.isEmpty()){
+            Button clear=button(R.string.search_clear,false,()->{
+                recentSearches=java.util.Collections.emptyList();
+                getSharedPreferences("ring-search",MODE_PRIVATE).edit().remove("recent").apply();
+                renderSearchSuggestions();
+            });
+            searchControls.add(clear);add(searchSuggestions,clear,2);
+        }
+        searchSuggestions.setVisibility(searchSuggestions.getChildCount()==0?View.GONE:View.VISIBLE);
+        refreshControls();
+    }
+    private void searchYouTube(String text){
+        if(busy||pendingPermission!=null)return;
+        String query=SearchHistory.normalize(text);
+        if(query.isEmpty()){searchInput.requestFocus();searchInput.setError(t(R.string.search_empty));return;}
+        searchInput.setError(null);
+        waitingLink=false;stopPlayback(null);
+        android.view.inputmethod.InputMethodManager keyboard=getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if(keyboard!=null)keyboard.hideSoftInputFromWindow(searchInput.getWindowToken(),0);
+        searchInput.clearFocus();
+        try{
+            startActivityForResult(new Intent(this,YouTubeSearchActivity.class).putExtra(YouTubeSearchActivity.QUERY,query),SEARCH);
+            recentSearches=SearchHistory.record(recentSearches,query);
+            getSharedPreferences("ring-search",MODE_PRIVATE).edit().putString("recent",String.join("\n",recentSearches)).apply();
+            renderSearchSuggestions();
+        }catch(RuntimeException e){problem(e.getMessage(),R.string.search_start_error);}
     }
     private void chooseFile(){
         waitingLink=false;stopPlayback(null);Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -508,6 +557,11 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==PICK&&result==RESULT_OK&&data!=null&&data.getData()!=null)queueShare(new Share(data.getData(),null));
+        if(request==SEARCH&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            String selected=YouTubeLink.canonical(data.getData().toString());
+            if(selected!=null){waitingLink=false;queueShare(new Share(null,selected));}
+            else message(t(R.string.shared_invalid));
+        }
         if(request==WRITE_SETTINGS&&pendingPermission!=null){permissionReturned=true;maybeResumePermission();}
     }
     private String extractLink(String value){

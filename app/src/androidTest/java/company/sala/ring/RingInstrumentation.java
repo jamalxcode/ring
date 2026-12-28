@@ -91,22 +91,37 @@ public final class RingInstrumentation extends Instrumentation {
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
                 awaitText(a,"Choose a song or video to get started.");
-                // Intercept the official website intent locally; do not open or download any external media.
-                android.content.IntentFilter browseFilter=new android.content.IntentFilter(Intent.ACTION_VIEW);
-                browseFilter.addDataScheme("https");browseFilter.addDataAuthority("www.youtube.com",null);
-                ActivityMonitor browseMonitor=addMonitor(browseFilter,new ActivityResult(Activity.RESULT_CANCELED,null),true);
+                // Intercept the internal activity. Do not fetch any external media.
+                Uri searchUri=YouTubeSearchActivity.searchUri("a & b");
+                check("m.youtube.com".equals(searchUri.getHost())&&"a & b".equals(searchUri.getQueryParameter("search_query")),"Search URL encoding");
+                ActivityMonitor searchMonitor=addMonitor(YouTubeSearchActivity.class.getName(),new ActivityResult(Activity.RESULT_CANCELED,null),true);
                 try{
                     runOnMainSync(()->{
-                        check(visibleText(a,"Choose on YouTube"),"YouTube browse option visible");
-                        findText(a.getWindow().getDecorView(),"Choose on YouTube").performClick();
+                        check(visibleText(a,"Search YouTube"),"Search button visible");
+                        android.widget.EditText query=findInput(a.getWindow().getDecorView(),"Song or artist");
+                        check(query!=null,"Search input");
+                        query.setText("Original Piano");
+                        findText(a.getWindow().getDecorView(),"Search YouTube").performClick();
                     });
                     waitForIdleSync();
-                    check(browseMonitor.getHits()==1,"Browse opens the official YouTube address");
+                    check(searchMonitor.getHits()==1,"Search opens Ring search activity");
                     runOnMainSync(()->{
-                        check(visibleText(a,"Continue"),"Paste fallback is ready after browsing");
-                        findText(a.getWindow().getDecorView(),"Hide link").performClick();
+                        android.widget.EditText query=findInput(a.getWindow().getDecorView(),"Song or artist");
+                        query.setText("");
+                        check(visibleText(a,"Recent searches")&&visibleText(a,"Original Piano"),"Recent query visible");
+                        findText(a.getWindow().getDecorView(),"Original Piano").performClick();
                     });
-                }finally{removeMonitor(browseMonitor);}
+                    waitForIdleSync();
+                    check(searchMonitor.getHits()==2,"Recent query opens search");
+                    runOnMainSync(()->{
+                        android.widget.EditText query=findInput(a.getWindow().getDecorView(),"Song or artist");
+                        query.setText("Pia");
+                        check(visibleText(a,"Suggestions from your searches")&&visibleText(a,"Original Piano"),"Instant history suggestion");
+                        findText(a.getWindow().getDecorView(),"Clear search history").performClick();
+                        check(!visibleText(a,"Original Piano"),"History cleared");
+                        query.setText("");
+                    });
+                }finally{removeMonitor(searchMonitor);}
                 runOnMainSync(()->{
                     check(visibleText(a,"Choose a song or video"),"Import button visible");
                     check(!visibleText(a,"Choose your favourite part"),"Editor hidden without audio");
@@ -161,6 +176,11 @@ public final class RingInstrumentation extends Instrumentation {
     private static WaveformView findWave(android.view.View view){
         if(view instanceof WaveformView wave)return wave;
         if(view instanceof android.view.ViewGroup g)for(int i=0;i<g.getChildCount();i++){WaveformView found=findWave(g.getChildAt(i));if(found!=null)return found;}
+        return null;
+    }
+    private static android.widget.EditText findInput(android.view.View view,String hint){
+        if(view instanceof android.widget.EditText t&&hint.contentEquals(t.getHint()))return t;
+        if(view instanceof android.view.ViewGroup g)for(int i=0;i<g.getChildCount();i++){android.widget.EditText found=findInput(g.getChildAt(i),hint);if(found!=null)return found;}
         return null;
     }
     private static android.view.View findText(android.view.View view,String text){
