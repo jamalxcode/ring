@@ -229,7 +229,7 @@ public final class MainActivity extends Activity {
         });
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(14),dp(7),dp(14),dp(3));
         back=button(R.string.back,false,this::navigateBack);header.addView(back,new LinearLayout.LayoutParams(-2,-2));
-        TextView brand=text(t(R.string.app_name),31,TEXT,true);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.setMarginStart(dp(10));header.addView(brand,bp);shell.addView(header);
+        TextView brand=text(t(isEvaluationBuild()?R.string.evaluation_app_name:R.string.app_name),31,TEXT,true);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-2,1);bp.setMarginStart(dp(10));header.addView(brand,bp);shell.addView(header);
         scroll=new ScrollView(this);scroll.setFillViewport(true);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout root=column();root.setPadding(dp(16),dp(7),dp(16),dp(16));scroll.addView(root);
         home=column();editor=column();success=column();library=column();settings=column();
@@ -719,7 +719,7 @@ public final class MainActivity extends Activity {
         // A fresh user who dismisses the guide has already seen the current version.
         freshnessBanner.setVisibility(!linksOpen&&(showGuide||showNew)?View.VISIBLE:View.GONE);
         tipNote.setVisibility(linksOpen?View.GONE:View.VISIBLE);
-        freshnessNote.setText(showGuide?t(R.string.onboard_steps):t(R.string.whats_new));
+        freshnessNote.setText(showGuide?t(R.string.onboard_steps):t(isEvaluationBuild()?R.string.evaluation_update:R.string.whats_new));
         freshnessBanner.setTag(showGuide?"guide":"update");
         int[] tips={R.string.tip_preview,R.string.tip_notifications,R.string.tip_original,R.string.tip_edit};
         int index=Math.floorMod(java.time.LocalDate.now().toEpochDay(),tips.length);
@@ -827,6 +827,19 @@ public final class MainActivity extends Activity {
         }
     }
     private void rejectLink(int text){waitingLink=false;message(t(text));ui.post(this::resumeLinkAndDrain);}
+    private boolean isEvaluationBuild(){return "company.sala.ring.evaluation".equals(getPackageName());}
+    private String youtubeConfirmationText(String canonical){
+        String body=t(R.string.youtube_confirm_body);
+        if(!isEvaluationBuild())return body;
+        // Optional build-time class; local parsing only. A failure doesn't relax
+        // Ring's validation or trigger any secondary download attempt.
+        boolean recognized=false;
+        try{
+            Class<?> checker=Class.forName("company.sala.ring.NewPipeLinkCheck");
+            recognized=Boolean.TRUE.equals(checker.getMethod("matches",String.class).invoke(null,canonical));
+        }catch(ReflectiveOperationException|LinkageError ignored){}
+        return body+"\n\n"+t(recognized?R.string.newpipe_link_verified:R.string.newpipe_link_unverified);
+    }
     private void useLink(){
         if(busy||destroyed||externalRequest!=0||pendingPermission!=null||linkDialog!=null)return;
         String value=extractLink(link.getText().toString().trim());
@@ -835,7 +848,7 @@ public final class MainActivity extends Activity {
         if(MediaImport.isYouTube(value)){
             String canonical=YouTubeLink.canonical(value);
             if(canonical==null){rejectLink(R.string.youtube_single);return;}
-            confirm=new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(R.string.youtube_confirm_body)
+            confirm=new AlertDialog.Builder(this).setTitle(R.string.youtube_confirm_title).setMessage(youtubeConfirmationText(canonical))
                     .setPositiveButton(R.string.youtube_confirm,(d,w)->importMedia((f,j)->YouTubeImport.fromConfirmedLink(getApplicationContext(),canonical,f,j,(stage,pc)->reportProgress(j,stage==1?R.string.processing_audio:R.string.downloading_audio,pc)),R.string.youtube_error,R.string.youtube_importing,()->retryLink(canonical)))
                     .setNeutralButton(R.string.choose_saved,(d,w)->chooseFile()).setNegativeButton(R.string.cancel,null).create();
         }else{

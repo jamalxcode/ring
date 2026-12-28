@@ -13,18 +13,21 @@ def requestedAbi = providers.gradleProperty('ringAbi').orNull
 if (requestedAbi != null && !supportedAbis.contains(requestedAbi)) throw new GradleException('Unsupported Ring ABI')
 def selectedAbis = requestedAbi == null ? supportedAbis : [requestedAbi]
 def evaluateNewPipe = providers.gradleProperty('ringEvaluateNewPipe').orNull == 'true'
+def publishEvaluation = providers.gradleProperty('ringPublishEvaluation').orNull == 'true'
+if (publishEvaluation && !evaluateNewPipe) throw new GradleException('Evaluation packaging requires the NewPipe evaluation dependency')
 
 android {
     namespace 'company.sala.ring'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'company.sala.ring'
+        applicationId (publishEvaluation ? 'company.sala.ring.evaluation' : 'company.sala.ring')
         minSdk 29
         targetSdk 35
-        versionCode 14
-        versionName '2.4.2'
-        testInstrumentationRunner (evaluateNewPipe ? 'company.sala.ring.NewPipeProbeInstrumentation' : 'company.sala.ring.RingInstrumentation')
+        versionCode (publishEvaluation ? 15 : 14)
+        versionName (publishEvaluation ? '2.4.3-evaluation' : '2.4.2')
+        manifestPlaceholders = [ringApplicationLabel: (publishEvaluation ? '@string/evaluation_app_name' : '@string/app_name')]
+        testInstrumentationRunner (evaluateNewPipe && !publishEvaluation ? 'company.sala.ring.NewPipeProbeInstrumentation' : 'company.sala.ring.RingInstrumentation')
         ndk { abiFilters(*selectedAbis) }
     }
     signingConfigs {
@@ -59,7 +62,7 @@ android {
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     if (evaluateNewPipe) {
-        // Evaluation only: no app import action calls NewPipe.
+        // Evaluation only: local link recognition, not stream access or downloading.
         implementation 'com.github.teamnewpipe:NewPipeExtractor:v0.27.2'
         coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     }
@@ -67,6 +70,7 @@ dependencies {
 
 if (evaluateNewPipe) {
     android.sourceSets.androidTest.java.srcDir('src/newpipeEvaluationAndroidTest/java')
+    android.sourceSets.main.java.srcDir('src/newpipeEvaluation/java')
 }
 
 def pinnedVersion = '2026.12.12'

@@ -63,12 +63,30 @@ public final class RingInstrumentation extends Instrumentation {
             check(converted.length()>44,"Imported audio converted to ringtone");
         }finally{info.delete();dest.delete();}
     }
+    private static boolean containsText(android.view.View view,String part){
+        if(view instanceof android.widget.TextView text && text.getText()!=null && text.getText().toString().contains(part))return true;
+        if(view instanceof android.view.ViewGroup group)for(int i=0;i<group.getChildCount();i++)if(containsText(group.getChildAt(i),part))return true;
+        return false;
+    }
     private static void check(boolean b,String detail){if(!b)throw new AssertionError(detail);}
     @Override public void onStart(){
         super.onStart();
         Bundle results=new Bundle();
         try{
             Context c=getTargetContext();
+            boolean evaluation="company.sala.ring.evaluation".equals(c.getPackageName());
+            if(evaluation){
+                // Test the actual evaluation build's link recognition without network access.
+                var old=android.os.StrictMode.getThreadPolicy();
+                try{
+                    android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectNetwork().penaltyDeath().build());
+                    var method=Class.forName("company.sala.ring.NewPipeLinkCheck").getMethod("matches",String.class);
+                    check(Boolean.TRUE.equals(method.invoke(null,"https://www.youtube.com/watch?v=RINGtest001")),"NewPipe local check of supported link");
+                    check(Boolean.FALSE.equals(method.invoke(null,"https://example.invalid/watch?v=RINGtest001")),"NewPipe cannot expand Ring allowlist");
+                }finally{android.os.StrictMode.setThreadPolicy(old);}
+                check(c.getApplicationInfo().loadLabel(c.getPackageManager()).toString().equals(c.getString(R.string.evaluation_app_name)),"Distinct evaluation app label");
+                results.putString("NEWPIPE_OFFLINE_PROBE","PASS");
+            }
             check((c.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)==0,"App backup disabled");
             check(c.getDrawable(R.mipmap.ic_ring)!=null,"Adaptive launcher icon loads on this Android version");
             check(c.getResources().getQuantityString(R.plurals.removed_count,1,1).equals("Removed 1 unused sound."),"Singular sound count");
@@ -183,7 +201,7 @@ public final class RingInstrumentation extends Instrumentation {
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
                 awaitText(a,"Choose a song or video to get started.");
-                runOnMainSync(()->{check(visibleText(a,c.getString(R.string.onboard_steps))||visibleText(a,c.getString(R.string.whats_new)),"Nonblocking introductory note");check(visibleText(a,"Search YouTube"),"Primary action remains available next to note");findText(a.getWindow().getDecorView(),"Dismiss").performClick();check(!visibleText(a,"Dismiss"),"Dismiss note without blocking");});
+                runOnMainSync(()->{check(visibleText(a,c.getString(R.string.onboard_steps))||visibleText(a,c.getString(evaluation?R.string.evaluation_update:R.string.whats_new)),"Nonblocking introductory note");check(visibleText(a,"Search YouTube"),"Primary action remains available next to note");findText(a.getWindow().getDecorView(),"Dismiss").performClick();check(!visibleText(a,"Dismiss"),"Dismiss note without blocking");});
                 check(UxFeedback.prefs(c).getBoolean("onboardingDone",false),"Dismiss persisted");capture("01-home");
                 // Intercept the internal activity. Do not fetch any external media.
                 Uri searchUri=YouTubeSearchActivity.searchUri("a & b");
@@ -231,6 +249,8 @@ public final class RingInstrumentation extends Instrumentation {
                     });
                     android.app.AlertDialog confirmation=awaitLinkDialog(a,c.getString(R.string.youtube_confirm_title));
                     check(selectedMonitor.getHits()==1,"Selected result delivered");
+                    if(evaluation)runOnMainSync(()->check(containsText(confirmation.getWindow().getDecorView(),c.getString(R.string.newpipe_link_verified)),
+                        "Evaluation explains local recognition and unchanged importer"));
                     runOnMainSync(()->confirmation.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());waitForIdleSync();
                     runOnMainSync(()->{
                         check(visibleText(a,"Continue"),"Cancelled confirmation leaves link available");
@@ -348,10 +368,10 @@ public final class RingInstrumentation extends Instrumentation {
                 UxFeedback.prefs(c).edit().putString("seenVersion","2.3.1").putBoolean("onboardingDone",true).commit();
                 Activity historyHome=startActivitySync(launch);awaitText(historyHome,"Choose a song or video to get started.");
                 runOnMainSync(()->{
-                    check(visibleText(historyHome,c.getString(R.string.whats_new)),"Update note visible on version change");
+                    check(visibleText(historyHome,c.getString(evaluation?R.string.evaluation_update:R.string.whats_new)),"Update note visible on version change");
                     check(visibleText(historyHome,"Search YouTube"),"Update note is nonblocking");
                     findText(historyHome.getWindow().getDecorView(),"Dismiss").performClick();
-                    check(!visibleText(historyHome,c.getString(R.string.whats_new)),"Update note dismisses");
+                    check(!visibleText(historyHome,c.getString(evaluation?R.string.evaluation_update:R.string.whats_new)),"Update note dismisses");
                     check(!visibleText(historyHome,"Local QA recording 1"),"History no longer expands default home");
                     for(String title:new String[]{"Search YouTube","Choose a song or video","Paste a link","More"}){
                         android.view.View v=findText(historyHome.getWindow().getDecorView(),title);android.graphics.Rect rect=new android.graphics.Rect();

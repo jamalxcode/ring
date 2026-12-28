@@ -6,9 +6,6 @@ on:
     branches: [newpipe-evaluation]
     paths:
       - .github/workflows/evaluate-newpipe.yml
-      - app/build.gradle
-      - settings.gradle
-      - app/src/newpipeEvaluationAndroidTest/**
 permissions:
   contents: read
 jobs:

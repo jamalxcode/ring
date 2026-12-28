@@ -198,7 +198,7 @@ final class ToneStore {
                 ContentValues v=new ContentValues();
                 v.put(MediaStore.Audio.Media.DISPLAY_NAME,cleaned+"-"+System.currentTimeMillis()+".wav");
                 v.put(MediaStore.Audio.Media.TITLE,cleaned);v.put(MediaStore.Audio.Media.MIME_TYPE,"audio/wav");
-                v.put(MediaStore.Audio.Media.RELATIVE_PATH,folder+"/Ring");
+                v.put(MediaStore.Audio.Media.RELATIVE_PATH,folder+("company.sala.ring.evaluation".equals(c.getPackageName())?"/Ring Evaluation":"/Ring"));
                 v.put(MediaStore.Audio.Media.IS_RINGTONE,type==RingtoneManager.TYPE_RINGTONE?1:0);
                 v.put(MediaStore.Audio.Media.IS_ALARM,type==RingtoneManager.TYPE_ALARM?1:0);
                 v.put(MediaStore.Audio.Media.IS_NOTIFICATION,type==RingtoneManager.TYPE_NOTIFICATION?1:0);

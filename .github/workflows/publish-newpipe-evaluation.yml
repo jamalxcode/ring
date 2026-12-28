@@ -1,0 +1,197 @@
+name: Publish Ring 2.4.3 NewPipe evaluation APKs
+# Separate test application. No NewPipe stream acquisition or remote media tests.
+on:
+  workflow_dispatch:
+  push:
+    branches: [newpipe-evaluation]
+    paths:
+      - .github/workflows/publish-newpipe-evaluation.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Android SDK
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+          cache-provider: basic
+      - name: Test source and compile emulator APKs
+        run: |
+          bash tests/test.sh
+          gradle --no-daemon -PringEvaluateNewPipe=true -PringPublishEvaluation=true -PringAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          python3 tests/verify_engine_apk.py app/build/outputs/apk/debug/app-debug.apk
+          du -h app/build/outputs/apk/debug/app-debug.apk
+      - name: Install Android emulator image
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools="$sdk/cmdline-tools/latest/bin"
+          if [ ! -x "$tools/sdkmanager" ]; then
+            tools="$(dirname "$(find "$sdk/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)")"
+          fi
+          test -x "$tools/sdkmanager"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$tools/sdkmanager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-${{ matrix.api }};google_apis;x86_64"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/ring-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$tools/avdmanager" create avd --force -n ring-ci -k "system-images;android-${{ matrix.api }};google_apis;x86_64" --path "$ANDROID_AVD_HOME/ring-ci.avd"
+          test -f "$ANDROID_AVD_HOME/ring-ci.ini"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx ring-ci
+          sudo chmod 666 /dev/kvm
+      - name: Run Android instrumentation tests
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd ring-ci -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/ring-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true; kill "$emulator_pid" 2>/dev/null || true; tail -50 /tmp/ring-emulator.log' EXIT
+          # Fail promptly if the emulator exits rather than waiting five minutes for adb.
+          for i in $(seq 1 150); do
+            kill -0 "$emulator_pid"
+            if adb get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          adb get-state | grep -qx device
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk | grep -F android.permission.WRITE_SETTINGS
+          if [ "${{ matrix.api }}" -ge 33 ]; then adb shell pm grant company.sala.ring.evaluation android.permission.POST_NOTIFICATIONS; fi
+          adb shell appops set --uid company.sala.ring.evaluation WRITE_SETTINGS allow
+          adb shell appops set company.sala.ring.evaluation WRITE_SETTINGS allow
+          adb shell appops get --uid company.sala.ring.evaluation WRITE_SETTINGS
+          adb shell appops get company.sala.ring.evaluation WRITE_SETTINGS
+          set +e
+          timeout 300 adb shell am instrument -w company.sala.ring.evaluation.test/company.sala.ring.RingInstrumentation | tee instrument-results.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          mkdir -p ux-captures
+          adb shell run-as company.sala.ring.evaluation ls files/ux-audit | tr -d '\r' | while read -r name; do
+            case "$name" in *.png) adb exec-out run-as company.sala.ring.evaluation cat "files/ux-audit/$name" > "ux-captures/$name";; esac
+          done || true
+          test "$rc" = 0
+          grep -q 'RING_TESTS=PASS' instrument-results.txt
+          grep -q 'UX_SPECS=PASS' instrument-results.txt
+          grep -q 'IMPORT_ENGINE=PASS' instrument-results.txt
+          grep -q 'NEWPIPE_OFFLINE_PROBE=PASS' instrument-results.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Ring-2.4.3-evaluation-Android-${{ matrix.api }}-QA
+          path: |
+            instrument-results.txt
+            ux-captures/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+  build:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+          cache-provider: basic
+      - name: Ensure SDK tools
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Package and verify separate evaluation APKs
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gradle --no-daemon -PringEvaluateNewPipe=true -PringPublishEvaluation=true -PringAbi=arm64-v8a :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk release/Ring-2.4.3-newpipe-evaluation.apk
+          gradle --no-daemon -PringEvaluateNewPipe=true -PringPublishEvaluation=true :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk release/Ring-2.4.3-universal-newpipe-evaluation.apk
+          python3 tests/verify_engine_apk.py release/*.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in release/*.apk; do
+            "$tools/apksigner" verify --verbose --print-certs "$apk"
+            badging="$("$tools/aapt" dump badging "$apk")"
+            grep -F "package: name='company.sala.ring.evaluation'" <<< "$badging"
+            grep -F "versionName='2.4.3-evaluation'" <<< "$badging"
+            grep -F "versionCode='15'" <<< "$badging"
+            grep -F "'arm64-v8a'" <<< "$badging"
+          done
+          gradle --no-daemon -PringEvaluateNewPipe=true -PringPublishEvaluation=true :app:dependencies --configuration debugRuntimeClasspath > release/runtime-dependencies.txt
+          grep -F 'com.github.teamnewpipe:NewPipeExtractor:v0.27.2' release/runtime-dependencies.txt
+          git archive --format=tar.gz --prefix=Ring-2.4.3-evaluation/ -o release/Ring-2.4.3-newpipe-evaluation-source.tar.gz HEAD
+          cp LICENSE release/LICENSE.txt
+          cp THIRD_PARTY_NOTICES.md release/THIRD_PARTY_NOTICES.md
+          (cd release; for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done)
+          ls -lh release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Ring-2.4.3-newpipe-evaluation-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Ring-2.4.3-newpipe-evaluation-release
+          path: release
+      - name: Publish only after both emulator tests and APK verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/newpipe-evaluation
+          tag=v2.4.3-newpipe-evaluation
+          (cd release; sha256sum -c Ring-2.4.3-newpipe-evaluation.apk.sha256; sha256sum -c Ring-2.4.3-universal-newpipe-evaluation.apk.sha256)
+          test -s release/Ring-2.4.3-newpipe-evaluation-source.tar.gz
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo 'A release already exists. Refusing to overwrite it.'; exit 1
+          fi
+          gh release create "$tag" release/* --repo "$REPO" --target "$SOURCE_SHA" --prerelease --latest=false --title "Ring 2.4.3 NewPipe Evaluation" --notes-file - <<'NOTES'
+          This is a separate, debug-signed Ring Evaluation app with NewPipeExtractor v0.27.2 for local recognition of YouTube links. It displays the evaluation result within the existing source confirmation. It does NOT switch audio downloads to NewPipe or retry denied access; the existing permitted-source importer and local ringtone editor are unchanged. Existing Ring 2.4.2 remains available and can stay installed beside it. Evaluation files and preferences are separate, while Android sound assignments are device-wide and still require user permission.
+
+          Release gates: Android 10 and 15 offline NewPipe checks, Ring ringtone and UX regression checks with synthetic local audio, lint, signed ARM64 and universal APK verification, engine digest and native binary alignment checks. No actual protected media has been downloaded; live permitted YouTube import behavior is not verified.
+          NOTES

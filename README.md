@@ -4,6 +4,8 @@
 
 [Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.4.2-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-source.tar.gz)
 
+
+**NewPipe evaluation build:** a separately installed test app is in release validation. See [evaluation documentation](NEWPIPE_EVALUATION.md). The existing permitted-source audio importer remains unchanged.
 Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If Android rejects an upgrade because its signing key differs, save important editing work before uninstalling the old test build; its private session may be lost. Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint, unit tests and Android 10/15 instrumentation, including the actual embedded-engine import of locally generated AAC audio, stale-engine replacement, ringtone installation and UX checks. Both published APK links were verified. See the [test report](TEST_REPORT.md).
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,

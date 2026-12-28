@@ -269,4 +269,8 @@
     <string name="youtube_network_error">YouTube could not be reached or is temporarily limiting requests. Try again later or choose a saved file.</string>
     <string name="youtube_unavailable_error">YouTube did not allow access to this audio. Choose another permitted source or import your saved original.</string>
     <string name="youtube_no_audio_error">This video did not provide a compatible direct audio file. Try another permitted video or choose your saved original.</string>
+    <string name="evaluation_app_name">Ring Evaluation</string>
+    <string name="evaluation_update">NewPipe evaluation: local link recognition is being tested. The current audio importer is unchanged.</string>
+    <string name="newpipe_link_verified">NewPipe recognized this link locally. This test build still uses the existing permitted-audio importer; recognition does not mean downloading is allowed.</string>
+    <string name="newpipe_link_unverified">NewPipe could not recognize this link locally. The existing permitted-audio importer remains unchanged.</string>
 </resources>

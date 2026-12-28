@@ -277,4 +277,8 @@
     <string name="youtube_network_error">تعذر الاتصال بيوتيوب أو أن الطلبات محدودة مؤقتًا. حاول لاحقًا أو اختر ملفًا محفوظًا.</string>
     <string name="youtube_unavailable_error">لم يسمح يوتيوب بالوصول إلى هذا الصوت. اختر مصدرًا آخر مسموحًا أو استورد الملف الأصلي المحفوظ.</string>
     <string name="youtube_no_audio_error">لم يوفر هذا الفيديو ملفًا صوتيًا مباشرًا متوافقًا. جرّب فيديو آخر مسموحًا أو اختر الملف الأصلي المحفوظ.</string>
+    <string name="evaluation_app_name">Ring تجريبي</string>
+    <string name="evaluation_update">نسخة NewPipe التجريبية: يجري اختبار التعرف على الروابط محليًا. مستورد الصوت الحالي لم يتغير.</string>
+    <string name="newpipe_link_verified">تعرف NewPipe على الرابط محليًا. تستخدم هذه النسخة التجريبية مستورد الصوت المسموح الحالي؛ ولا يعني التعرف أن التنزيل مسموح.</string>
+    <string name="newpipe_link_unverified">تعذر على NewPipe التعرف على الرابط محليًا. لم يتغير مستورد الصوت المسموح الحالي.</string>
 </resources>

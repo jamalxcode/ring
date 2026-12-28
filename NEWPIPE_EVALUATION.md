@@ -14,8 +14,8 @@ not a replacement release or a method to obtain media after provider refusal.
   be measured rather than assumed.
 - Upstream requires core-library NIO desugaring below API 33. The experiment
   pins the same desugar_jdk_libs_nio 2.1.5 version used by upstream's app.
-- No production import action is wired to this library. The stable release and
-  README download links remain unchanged. The existing engine stays intact.
+- The evaluation build uses the library for local link recognition only. No stream
+  acquisition is wired to it. The existing engine stays intact.
 
 ## Reproducible test
 
@@ -51,3 +51,21 @@ This does not establish availability or permission to import any selected
 YouTube video. Further production work would require a permitted source and
 a separate verified integration, not a fallback after an access denial.
 
+
+## Installable 2.4.3 evaluation build (pending release gates)
+
+The owner requested a test APK. The publishing workflow creates a separate
+application ID and launcher label ("Ring Evaluation"); it can coexist with
+Ring 2.4.2. Files and private preferences are separate. Setting a ringtone still
+changes the device-wide default after the normal Android permission prompt.
+
+On the existing permitted-source confirmation screen the evaluation build reports
+whether NewPipe recognizes the canonical link locally. This is not live media
+resolution or a new download engine. No additional user choices are introduced.
+If a provider refuses the current permitted-source importer, the build does not
+retry with a different extractor. Stable downloads remain unchanged until the
+evaluation artifacts pass the release gates.
+
+The publishing workflow tests the existing ringtone editor, synthetic audio import,
+UX and local NewPipe check on Android 10 and 15, then validates both evaluation
+APK architectures and signatures.

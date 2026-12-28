@@ -51,3 +51,19 @@ The upstream build instructions and source links identify the original source
 and dependencies; an independent byte-for-byte reproduction of the prebuilt
 native runtime has not been performed. If source or build information is
 missing, please open an issue at https://github.com/jamalxcode/ring/issues.
+
+## Optional Ring 2.4.3 NewPipe evaluation build only
+
+The separately identified evaluation build includes NewPipeExtractor v0.27.2
+(GPL-3.0-or-later), and Android core library NIO desugaring 2.1.5.
+The library is used only for offline recognition of the canonical selected link.
+The existing permitted-source audio importer is unchanged.
+
+- Extractor corresponding source: https://github.com/TeamNewPipe/NewPipeExtractor/tree/v0.27.2
+- Extractor source archive: https://github.com/TeamNewPipe/NewPipeExtractor/archive/refs/tags/v0.27.2.tar.gz
+- Desugared libraries source: https://github.com/google/desugar_jdk_libs
+- Dependency source and license references: upstream build and resolved runtime dependency inventory included with the evaluation release.
+- Evaluation app source tree: https://github.com/jamalxcode/ring/tree/v2.4.3-newpipe-evaluation
+
+Evaluation build uses pinned upstream artifacts and the source archive contains
+the build flags and release workflow. The stable 2.4.2 APK does not contain NewPipe.
