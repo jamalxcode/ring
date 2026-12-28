@@ -20,6 +20,49 @@ import java.util.List;
 /** Standalone platform instrumentation test. Run only on a fresh isolated emulator. */
 public final class RingInstrumentation extends Instrumentation {
     @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    /** A local, generated AAC fixture exercises the actual bundled Python download engine.
+     * Synthetic metadata labels its single stream HTTPS to exercise the production selector;
+     * its only actual destination is the private loopback HTTP test server. No remote media. */
+    private static void exerciseEmbeddedImport(Context c,File source,File converted)throws Exception{
+        byte[] bytes=Files.readAllBytes(source.toPath());
+        File info=File.createTempFile("ring-fixture-",".json",c.getCacheDir());
+        File dest=File.createTempFile("ring-fixture-",".audio",c.getCacheDir());
+        try(java.net.ServerSocket server=new java.net.ServerSocket(0,8,java.net.InetAddress.getByName("127.0.0.1"))){
+            Thread fixture=new Thread(()->{
+                while(!server.isClosed()){
+                    try(java.net.Socket socket=server.accept()){
+                        socket.setSoTimeout(10000);
+                        java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream(),java.nio.charset.StandardCharsets.US_ASCII));
+                        String request=reader.readLine();if(request==null)continue;
+                        for(String h;(h=reader.readLine())!=null&&!h.isEmpty();){}
+                        var output=socket.getOutputStream();
+                        output.write(("HTTP/1.1 200 OK\r\nContent-Type: audio/mp4\r\nContent-Length: "+bytes.length+"\r\nConnection: close\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                        if(request.startsWith("GET "))output.write(bytes);
+                        output.flush();
+                    }catch(java.io.IOException e){if(server.isClosed())return;}
+                }
+            },"ring-fixture-server");
+            fixture.setDaemon(true);fixture.start();
+            String url="http://127.0.0.1:"+server.getLocalPort()+"/fixture.m4a";
+            org.json.JSONObject format=new org.json.JSONObject().put("format_id","fixture")
+                    .put("url",url).put("ext","m4a").put("protocol","https").put("vcodec","none")
+                    .put("acodec","aac").put("filesize",bytes.length).put("abr",128);
+            org.json.JSONObject data=new org.json.JSONObject().put("id","ring-fixture")
+                    .put("title","Ring synthetic audio").put("extractor","generic").put("extractor_key","Generic")
+                    .put("webpage_url",url).put("duration",3).put("is_live",false)
+                    .put("formats",new org.json.JSONArray().put(format));
+            Files.write(info.toPath(),data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var request=new com.yausername.youtubedl_android.YoutubeDLRequest(java.util.Collections.emptyList());
+            request.addOption("--load-info-json",info.getAbsolutePath());
+            String title=YouTubeImport.executeAudio(c,request,dest,new JobControl(60000),(stage,progress)->{});
+            check(title.equals("Ring synthetic audio.m4a"),"Provider title and extension: "+title);
+            check(java.util.Arrays.equals(bytes,Files.readAllBytes(dest.toPath())),"Importer delivered exact local AAC bytes");
+            List<AudioEngine.Track> tracks=AudioEngine.inspect(dest,new JobControl(30000));
+            check(tracks.size()==1,"Imported audio readable by Android");
+            AudioEngine.convert(dest,converted,tracks.get(0).index(),1000,2000,false,new JobControl(30000));
+            check(converted.length()>44,"Imported audio converted to ringtone");
+        }finally{info.delete();dest.delete();}
+    }
     private static void check(boolean b,String detail){if(!b)throw new AssertionError(detail);}
     @Override public void onStart(){
         super.onStart();
@@ -42,7 +85,18 @@ public final class RingInstrumentation extends Instrumentation {
             }
             // Check that the pinned native engine can unpack on the emulator without
             // contacting YouTube or downloading any external media.
+            File cachedEngine=new File(c.getNoBackupFilesDir(),"youtubedl-android/yt-dlp/yt-dlp");
+            check(cachedEngine.getParentFile().isDirectory()||cachedEngine.getParentFile().mkdirs(),"Engine fixture directory");
+            Files.write(cachedEngine.toPath(),new byte[]{1,2,3});
             YouTubeImport.initialize(c);
+            check(cachedEngine.length()>1000000,"Stale cached engine replaced");
+            var versionRequest=new com.yausername.youtubedl_android.YoutubeDLRequest(java.util.Collections.emptyList());
+            versionRequest.addOption("--version");
+            var versionResponse=com.yausername.youtubedl_android.YoutubeDL.getInstance().execute(versionRequest,"ring-version-fixture",null);
+            check(versionResponse.getOut().trim().equals(EngineBundle.VERSION),"Pinned engine actually runs: "+versionResponse.getOut());
+            check(YouTubeImport.classify("HTTP Error 403: Forbidden")==YouTubeImport.Kind.UNAVAILABLE,"Provider denial classification");
+            check(YouTubeImport.classify("Requested format is not available")==YouTubeImport.Kind.NO_AUDIO,"Missing format classification");
+            check(YouTubeImport.classify("Connection timed out")==YouTubeImport.Kind.NETWORK,"Network failure classification");
             File src=File.createTempFile("test-audio-",".wav",c.getCacheDir());
             File out=File.createTempFile("test-out-",".wav",c.getCacheDir());
             File encoded=File.createTempFile("test-aac-",".m4a",c.getCacheDir());
@@ -61,6 +115,8 @@ public final class RingInstrumentation extends Instrumentation {
                 check(wav.getInt(40)==24000*4,"Clip must contain exactly one second of PCM");
                 check(wav.getShort(44)!=0,"Decoded payload not empty");
                 encodeFixture(encoded);
+                exerciseEmbeddedImport(c,encoded,out);
+                results.putString("IMPORT_ENGINE","PASS");
                 List<AudioEngine.Track> encodedTracks=AudioEngine.inspect(encoded,new JobControl(30000));
                 check(encodedTracks.size()==1,"AAC track detected");
                 AudioEngine.convert(encoded,out,encodedTracks.get(0).index(),1000,2000,false,new JobControl(30000));

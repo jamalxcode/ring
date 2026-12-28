@@ -51,8 +51,11 @@ The simple editor is the default. **More options** opens original playback, sugg
 ### Links and content
 Ring accepts a shared or pasted single-video YouTube link for original audio
 you own or public-domain audio, when YouTube permits downloading it. Confirm
-the permitted download and Ring uses the embedded youtubedl-android engine and
-FFmpeg to prepare an MP3 on the device, then opens the usual ringtone editor.
+the permitted download. The 2.4.2 source update uses the embedded
+youtubedl-android wrapper and a checksum-pinned yt-dlp zipapp to select a
+compatible direct audio-only format. Android decodes and prepares the ringtone
+locally, without FFmpeg. The download links above remain on the verified
+release until the new APK passes release checks.
 No service account, key, paid API or conversion server is needed. Playlists,
 live streams, private or restricted media are not supported. Ring does not
 ask for credentials or attempt to bypass content restrictions.
@@ -134,9 +137,10 @@ Locally, provide the password/alias environment variables plus
 `gradle :app:assembleRelease`.
 
 ## Privacy and implementation
-- Native Java/Android APIs plus pinned youtubedl-android and FFmpeg 0.18.1
-  for explicitly confirmed permitted YouTube imports. The dependency is a
-  prerelease, and upstream YouTube changes may require a future Ring update.
+- Native Java/Android APIs plus the pinned youtubedl-android wrapper 0.18.1
+  and yt-dlp 2026.12.12 in the 2.4.2 source. The build verifies the zipapp
+  SHA-256, and upgrades replace an outdated private cached engine automatically.
+  Upstream YouTube changes may require a future Ring update.
 - Internet is used for explicit YouTube searches and user-confirmed authorized
   link imports. No conversion service or Ring server. The website or media
   provider receives the usual network request; local suggestions and search

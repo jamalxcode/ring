@@ -46,8 +46,10 @@ recorded test results and deviations live in [UX_ACCEPTANCE.md](UX_ACCEPTANCE.md
 Native Java Android app (Java 17, min SDK 29, target SDK 35, compile SDK 35).
 It uses Android's native file picker, media APIs, MediaStore, system sound settings,
 local preferences and a WebView for explicit official-site searches. The pinned
-youtubedl-android/FFmpeg 0.18.1 dependency prepares permitted audio locally;
-the final installed output is 16-bit PCM WAV. No Ring conversion backend or API key
+youtubedl-android 0.18.1 wrapper and checksum-pinned yt-dlp 2026.12.12
+are used in the 2.4.2 source to select permitted direct audio-only files;
+Android decodes those and makes the final installed 16-bit PCM WAV.
+This removes the separate FFmpeg conversion and its native dependencies. No Ring conversion backend or API key
 is required. The dependency is not silently self-updated at runtime.
 
 ```mermaid
@@ -147,3 +149,11 @@ The app respects Android's default sound capabilities; contact-specific, per-app
 alarm-specific and manufacturer-specific dual-SIM choices may take precedence.
 The system or media provider may restrict actions. The app offers recovery and
 local-file alternatives rather than bypassing those restrictions.
+
+### Import recovery (2.4.2 source)
+
+The embedded importer is verified at build time and stale cached copies are
+replaced atomically. No runtime engine download. Denied access, unavailable
+formats, storage and network failures have separate recovery messages; the saved
+file alternative and previous editing session remain available. No provider
+restrictions are bypassed.

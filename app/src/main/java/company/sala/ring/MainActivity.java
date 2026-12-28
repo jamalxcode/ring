@@ -562,6 +562,14 @@ public final class MainActivity extends Activity {
         try{job.check();}catch(IOException canceled){detail=canceled.getMessage();}
         String low=detail.toLowerCase(Locale.ROOT);
         int error=detail.equals("Canceled by user.")?R.string.canceled:detail.equals("Operation timed out.")?R.string.timed_out:
+                e instanceof YouTubeImport.Failure yt?switch(yt.kind){
+                    case ENGINE -> R.string.youtube_engine_error;
+                    case NETWORK -> R.string.youtube_network_error;
+                    case UNAVAILABLE -> R.string.youtube_unavailable_error;
+                    case NO_AUDIO -> R.string.youtube_no_audio_error;
+                    case STORAGE -> R.string.error_storage;
+                    case OTHER -> R.string.youtube_error;
+                }:
                 low.contains("250 mi")||low.contains("too large")?R.string.error_size:
                 low.contains("permission")||e instanceof SecurityException?R.string.error_permission:
                 low.contains("default was changed")?R.string.error_restore:
@@ -697,7 +705,7 @@ public final class MainActivity extends Activity {
             else new AlertDialog.Builder(this).setTitle(R.string.show_guide).setMessage(t(R.string.onboard_steps)).setPositiveButton(R.string.ok,null).show();
         }).setNegativeButton(R.string.cancel,null).create();settingsMoreDialog.show();
     }
-    private static final String UX_VERSION="2.4.1";
+    private static final String UX_VERSION="2.4.2";
     private boolean existingInstall(){
         try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);return info.lastUpdateTime>info.firstInstallTime||!recentSearches.isEmpty()||source!=null;}
         catch(Exception ignored){return !recentSearches.isEmpty();}

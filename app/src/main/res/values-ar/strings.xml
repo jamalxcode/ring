@@ -245,7 +245,7 @@
     <string name="custom_duration">مدة مخصصة…</string>
     <string name="dismiss_note">إخفاء</string>
     <string name="onboard_steps">أنشئ نغمة الرنين الأولى في ٤ خطوات:\n١. اختر ملفًا صوتيًا أو رابطًا مسموحًا.\n٢. اختر الجزء الذي يعجبك.\n٣. استمع إلى المعاينة.\n٤. عيّنه كنغمة رنين.</string>
-    <string name="whats_new">الجديد في Ring 2.4: أدوات أبسط، معاينة أوضح أثناء التحميل، أصوات أزرار اختيارية وتنبيهات عند اكتمال العمل في الخلفية.</string>
+    <string name="whats_new">الجديد في Ring 2.4.2: إصلاح استيراد الصوت، تطبيق أصغر، ورسائل أوضح عند عدم توفر المصدر.</string>
     <string name="tip_preview">نصيحة: استمع إلى المقطع قبل تعيينه.</string>
     <string name="tip_notifications">نصيحة: يسهل تمييز أصوات الإشعارات القصيرة.</string>
     <string name="tip_original">نصيحة: استخدم المزيد من الخيارات للاستماع إلى الصوت الأصلي واختيار نقطة البداية.</string>
@@ -273,4 +273,8 @@
     <string name="keep_waiting">مواصلة الانتظار</string>
     <string name="keep_background">المتابعة في الخلفية</string>
     <string name="library_unavailable">تعذّر تحديث الأصوات المحفوظة.</string>
+    <string name="youtube_engine_error">تعذر بدء مستورد الصوت على هذا الهاتف. حدّث Ring أو اختر ملفًا صوتيًا محفوظًا.</string>
+    <string name="youtube_network_error">تعذر الاتصال بيوتيوب أو أن الطلبات محدودة مؤقتًا. حاول لاحقًا أو اختر ملفًا محفوظًا.</string>
+    <string name="youtube_unavailable_error">لم يسمح يوتيوب بالوصول إلى هذا الصوت. اختر مصدرًا آخر مسموحًا أو استورد الملف الأصلي المحفوظ.</string>
+    <string name="youtube_no_audio_error">لم يوفر هذا الفيديو ملفًا صوتيًا مباشرًا متوافقًا. جرّب فيديو آخر مسموحًا أو اختر الملف الأصلي المحفوظ.</string>
 </resources>

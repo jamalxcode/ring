@@ -21,8 +21,8 @@ android {
         applicationId 'company.sala.ring'
         minSdk 29
         targetSdk 35
-        versionCode 13
-        versionName '2.4.1'
+        versionCode 14
+        versionName '2.4.2'
         testInstrumentationRunner 'company.sala.ring.RingInstrumentation'
         ndk { abiFilters(*selectedAbis) }
     }
@@ -51,8 +51,39 @@ android {
     }
 }
 
-// Pin the on-device engine and its matching converter; no runtime self-update.
+// The Android wrapper supplies Python and its supported runtime. The app supplies
+// a verified upstream zipapp, overriding the old library raw resource at build time.
+// The FFmpeg dependency is deliberately removed: Android directly decodes the chosen audio.
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+}
+
+def pinnedVersion = '2026.12.12'
+def pinnedSha = '64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf'
+def pinnedResources = layout.buildDirectory.dir('generated/ringEngine/res')
+def pinnedEngine = pinnedResources.map { it.file('raw/ytdlp') }
+android.sourceSets.main.res.srcDir(pinnedResources)
+def preparePinnedYtDlp = tasks.register('preparePinnedYtDlp') {
+    inputs.property('engineVersion', pinnedVersion)
+    inputs.property('engineSha256', pinnedSha)
+    outputs.file(pinnedEngine)
+    doLast {
+        def target = pinnedEngine.get().asFile
+        target.parentFile.mkdirs()
+        def tmp = new File(target.parentFile, 'ytdlp-download.tmp')
+        // No mutable "latest" path or runtime code download: the release URL and SHA are pinned.
+        try {
+            def conn = new URI("https://github.com/yt-dlp/yt-dlp/releases/download/${pinnedVersion}/yt-dlp").toURL().openConnection()
+            conn.connectTimeout = 30000
+            conn.readTimeout = 30000
+            conn.inputStream.withCloseable { input -> tmp.withOutputStream { out -> out << input } }
+            def hash = java.security.MessageDigest.getInstance('SHA-256').digest(tmp.bytes).encodeHex().toString()
+            if (hash != pinnedSha) throw new GradleException('Pinned yt-dlp archive checksum mismatch')
+            java.nio.file.Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally { tmp.delete() }
+    }
+}
+tasks.configureEach {
+    if (name == 'preBuild' || (name.startsWith('merge') && name.endsWith('Resources')) ||
+            (name.startsWith('lint') && !name.startsWith('lintVitalAnalyze'))) dependsOn(preparePinnedYtDlp)
 }

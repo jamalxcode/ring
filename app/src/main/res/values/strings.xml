@@ -237,7 +237,7 @@
     <string name="custom_duration">Custom length…</string>
     <string name="dismiss_note">Dismiss</string>
     <string name="onboard_steps">Make your first ringtone in 4 steps:\n1. Choose a permitted audio file or link.\n2. Pick the part you like.\n3. Preview it.\n4. Set it as your ringtone.</string>
-    <string name="whats_new">New in Ring 2.4: simpler controls, clearer loading previews, optional button sounds and background completion alerts.</string>
+    <string name="whats_new">New in Ring 2.4.2: repaired audio import, a smaller app, and clearer messages when the source is unavailable.</string>
     <string name="tip_preview">Tip: Preview your clip before setting it.</string>
     <string name="tip_notifications">Tip: Short notification sounds are easier to recognise.</string>
     <string name="tip_original">Tip: Use More options to listen to the original audio and choose its starting point.</string>
@@ -265,4 +265,8 @@
     <string name="keep_waiting">Keep waiting</string>
     <string name="keep_background">Work in background</string>
     <string name="library_unavailable">Could not refresh saved sounds.</string>
+    <string name="youtube_engine_error">The audio importer could not start on this phone. Update Ring or choose a saved audio file.</string>
+    <string name="youtube_network_error">YouTube could not be reached or is temporarily limiting requests. Try again later or choose a saved file.</string>
+    <string name="youtube_unavailable_error">YouTube did not allow access to this audio. Choose another permitted source or import your saved original.</string>
+    <string name="youtube_no_audio_error">This video did not provide a compatible direct audio file. Try another permitted video or choose your saved original.</string>
 </resources>

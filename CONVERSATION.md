@@ -89,3 +89,15 @@ available, the owner's selection is recorded without reconstructing the list.
 - [Testing and release evidence](TEST_REPORT.md)
 - [GitHub release 2.4.1](https://github.com/jamalxcode/ring/releases/tag/v2.4.1-test)
 - [2.4.1 CI verification](https://github.com/jamalxcode/ring/actions/runs/52217889582)
+
+### 2.4.2 audio-import hotfix
+
+The owner reported that audio import fails after selecting a YouTube video.
+Inspection of the published 2.4.1 ARM64 APK found a November 2025 yt-dlp
+zipapp and five legacy FFmpeg dependencies with 4 KiB ELF load alignment.
+These are concrete compatibility defects, not confirmation of the precise
+failure on the owner’s phone. The source update pins yt-dlp 2026.12.12,
+replaces stale cached engine copies, removes FFmpeg from the import pipeline,
+and uses Android native audio decoding. Distinct error messages provide
+recovery guidance without additional configuration. Actual remote-import
+availability depends on provider permission and is not guaranteed.
