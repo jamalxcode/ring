@@ -1,4 +1,30 @@
-# Ring 2.4.0 test report
+# Ring 2.4.1 final UX test report
+
+Review date: 28 December 2026  
+Tested source: [b6fb61e](https://github.com/jamalxcode/ring/commit/b6fb61e3fc2f9ce265bb8f384a4bd9355f322994)  
+[Release](https://github.com/jamalxcode/ring/releases/tag/v2.4.1-test) · [Android 10 and 15 tests, screenshots and packaging](https://github.com/jamalxcode/ring/actions/runs/52217889582) · [UX acceptance matrix](UX_ACCEPTANCE.md)
+
+| Check | Result |
+| --- | --- |
+| Java unit tests, APK build, Android lint | Passed; zero lint errors, five nonfatal warnings (existing back navigation compatibility, intentional WebView JS, legacy icon XML/PNG, retired search suggestion string and programmatically created skeleton view) |
+| Android 10, API 29 emulator | RING_TESTS=PASS, UX_SPECS=PASS |
+| Android 15, API 35 emulator | RING_TESTS=PASS, UX_SPECS=PASS |
+| Local generated audio import, conversion, previews, sound categories, history, undo/reuse/delete | Passed |
+| Nonblocking onboarding and version update notes, dismissal persistence and native search history autocomplete | Passed |
+| Native sound type and duration, collapsed secondary options, library and settings navigation, mute preference | Passed |
+| Search skeleton and error recovery; landscape waveform visibility | Passed |
+| Standard Back during active work; explicit continued background work | Passed |
+| Foreground service progress and completion notification through the actual activity lifecycle (synthetic bounded task) | Passed |
+| ARM64 APK and universal APK | Signature, app version and checksums verified by CI; both direct APK links returned HTTP 200 with Android APK content type |
+| Owner signing | Persistent key is not configured; labeled debug test release |
+
+The 2.4.0 review found that Back canceled active processing immediately. This has been corrected: Back now offers a native choice to keep waiting, cancel, or continue supported work in the background, and returning from the link form closes it normally. Both Android QA suites passed the additional assertions. The Android 15 screenshot set (13 captures covering Home, editor, success, library/review, history, landscape, duration selector, settings, search loading/error and active-work Back) was inspected. Secondary editor options can require scrolling on short displays.
+
+Open acceptance gaps: physical haptic strength/latency (100 ms target), manufacturer-specific Android behavior, enlarged-text and TalkBack testing of the new controls on a physical Samsung device, actual permitted remote audio downloads, process-death recovery of in-flight tasks, and upgrade compatibility with a previously different signing key. Background checks used a synthetic bounded task through the activity, not a remote download. No protected music was fetched. Monthly release reminders are configured but future releases still require maintainer review and successful QA.
+
+---
+
+## Previous report: Ring 2.4.0
 
 Review date: 28 December 2026  
 Tested source: [eb33f18](https://github.com/jamalxcode/ring/commit/eb33f18c5affa9efda5b4c4b6048cc6ce1103a11)  
@@ -17,7 +43,7 @@ Tested source: [eb33f18](https://github.com/jamalxcode/ring/commit/eb33f18c5affa
 
 The Android 15 QA screenshots were inspected. The simple editor maintains the waveform and primary set action; secondary options may require scrolling on short displays. The native search placeholder/error screens and library/settings changes were visually checked. Physical handset haptic/timing, Samsung-specific behavior, actual permitted remote media imports and recovery after process death remain unverified. Only synthetic nonmusical audio fixtures were used.
 
-The 2.4.1 navigation polish addresses a remaining conventional Back interaction: active work should not cancel simply because a user presses Back. Its additional release validation is pending.
+The 2.4.1 navigation polish addresses a remaining conventional Back interaction: active work should not cancel simply because a user presses Back. Its additional release validation passed in 2.4.1.
 
 ---
 

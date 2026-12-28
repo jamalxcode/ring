@@ -4,13 +4,23 @@ The five design requirements apply to Ring-owned controls. Platform permission s
 the Android document picker, and the embedded YouTube website remain platform/vendor
 controlled. They are audited for handoff, failure recovery and safe return, not restyled.
 
+## Recorded release results
+
+Android 10 and Android 15 both produced `RING_TESTS=PASS` and `UX_SPECS=PASS` in
+[the 2.4.1 release workflow](https://github.com/jamalxcode/ring/actions/runs/52217889582).
+Compilation, unit tests and lint passed (zero lint errors, five nonfatal warnings).
+The Android 15 QA screenshot set was inspected, including search skeleton and error
+recovery, settings, native duration choices, library/review, success and landscape.
+The Back behavior flagged in 2.4.0 was corrected and retested: active work now offers
+an explicit background/keep waiting/cancel decision. Actual in-app background
+notification behavior was exercised using a synthetic bounded task.
+
 ## Screen-by-screen release gate
 
 The release pipeline runs Java tests, Android lint, and the full instrumentation suite on
 Android 10 (API 29) and Android 15 (API 35). The additional `UX_SPECS=PASS` marker is
 required before packaging. The screenshots and test output are published in QA artifacts.
-This matrix records implementation review and intended checks. A successful workflow is
-required before promoting the APK; hardware-dependent checks are explicitly open.
+This matrix records the implementation review and the checks covered by the workflow. Hardware-dependent checks remain explicitly open.
 
 | Screen or flow | SPEC-1 feedback | SPEC-2 freshness | SPEC-3 predictable | SPEC-4 waiting | SPEC-5 choices |
 | --- | --- | --- | --- | --- | --- |
@@ -30,7 +40,7 @@ required before promoting the APK; hardware-dependent checks are explicitly open
 - The target of 100 ms is implemented as synchronous press feedback rather than a timer.
   Actual haptic latency and strength vary by phone and have not been instrumented on
   a physical device. No user setting overrides the Android haptic preference.
-- A list of saved sounds necessarily has repeated per-item actions, and the explicitly
+- On short displays, secondary editor options may require scrolling; the waveform and set action remain available. A list of saved sounds necessarily has repeated per-item actions, and the explicitly
   opened precision editor can contain more than five controls. Temporary dismissal,
   Android back, keyboard and accessibility actions are not counted as primary choices.
   No usage analytics are collected, so the 10% threshold is an informed design judgment,
@@ -44,7 +54,7 @@ required before promoting the APK; hardware-dependent checks are explicitly open
   optional on Android 13+, and Android notification settings remain authoritative.
 - Audio tests use synthetic, nonmusical fixtures. No protected audio is downloaded.
   A genuine permitted remote download and real Samsung-device operation still require
-  device verification, including manufacturer-specific background and haptic behavior.
+  device verification, including manufacturer-specific background and haptic behavior, enlarged text and TalkBack.
 - Release notes and tips are local; no new analytics or content server. The weekly
   cadence workflow opens one reminder issue per month if no visible release has shipped
   in 28 days. It does not publish an untested build or guarantee future maintainer work.
