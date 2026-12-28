@@ -31,4 +31,23 @@ server, or additional app is configured. A successful result proves build
 and offline runtime compatibility only; it cannot establish that YouTube
 offers an authorized downloadable audio file for a particular video.
 
-Results: pending workflow; see the repository Actions run for actual status.
+## Recorded results (28 December 2026)
+
+[Compatibility workflow](https://github.com/jamalxcode/ring/actions/runs/52229067407)
+
+| Check | Result |
+| --- | --- |
+| Baseline and candidate builds (API 29/35 matrix) | Passed |
+| Android lint, existing Java tests and native package verification | Passed |
+| API 29 offline link parsing and class loading | Passed (job 161512448424) |
+| API 35 offline link parsing and class loading | Passed (job 161512448057) |
+| Candidate size | Workflow measured and logged baseline and evaluation APK byte counts; exact log values could not be retrieved after completion because log transport failed. |
+| Actual authorized online media import | Not tested; no provider/media download requests were made by the probe. |
+| Production deployment | None. Existing Ring 2.4.2 release remains unchanged. |
+
+Conclusion: the pinned candidate builds with Ring's current toolchain and
+passes the isolated offline compatibility tests on Android 10 and 15.
+This does not establish availability or permission to import any selected
+YouTube video. Further production work would require a permitted source and
+a separate verified integration, not a fallback after an access denial.
+
