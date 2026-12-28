@@ -31,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int PICK=10,WRITE_SETTINGS=11,SEARCH=12;
+    private static final int PICK=10,WRITE_SETTINGS=11,SEARCH=12,NOTIFY_PERMISSION=13;
     private static final int BG=Color.rgb(16,16,27),CARD=Color.rgb(31,30,48);
     private static final int TEXT=Color.rgb(248,246,255),MUTED=Color.rgb(188,185,207),PURPLE=Color.rgb(175,162,255);
     private static final long TIMEOUT_MS=180_000;
@@ -49,12 +49,20 @@ public final class MainActivity extends Activity {
     private Page page=Page.HOME,returnPage=Page.HOME,initialPage=Page.HOME;
     private LinearLayout home,editor,success,library,settings,linkPanel,advancedPanel,trackPanel,suggestBox,libraryItems,actions,editorBody,editorLeft,editorRight,editorChoice,homeTools,audioOptions,storageOptions,recoveryActions;
     private ScrollView scroll;
-    private EditText link,name,searchInput;
-    private LinearLayout searchSuggestions;
-    private final ArrayList<View> searchControls=new ArrayList<>();
+    private EditText link,name;
+    private AutoCompleteTextView searchInput;
+    private HistoryAdapter historyAdapter;
+    private Button homeMore, durationChoice, notifyReady, bannerDismiss;
+    private TextView freshnessNote, tipNote;
+    private LinearLayout freshnessBanner,homeSources;
+    private CheckBox buttonSounds;
+    private SkeletonView librarySkeleton;
+    private boolean backgroundJob;
+    private Runnable offerNotification;
+    
     private List<String> recentSearches=java.util.Collections.emptyList();
     private boolean audioOptionsOpen,storageOptionsOpen,suggestionsOpen,successFromEditor;
-    private AlertDialog historyDialog;
+    private AlertDialog historyDialog,durationDialog,settingsMoreDialog,toneMoreDialog;
     private Runnable activeRetry,failedRetry;
     private boolean activeFileRecovery,failedFileRecovery,reviewingSounds;
     private int externalRequest;
@@ -64,7 +72,7 @@ public final class MainActivity extends Activity {
     private SeekBar start,length,gain;
     private ProgressBar progress;
     private Button back,homeChoose,continueClip,linkToggle,advancedToggle,preview,install,minus,plus,cancel,details,original,startHere,quick,test,undo,editAgain,audioToggle,storageToggle,retryAction,recoveryFile;
-    private Button[] categoryButtons,restoreButtons,presetButtons;
+    private Button restoreMenu;
     private Spinner track,categoryPicker;
     private CheckBox compact,balance,fade;
     private WaveformView waveform;
@@ -113,7 +121,7 @@ public final class MainActivity extends Activity {
         recentSearches=SearchHistory.decode(getSharedPreferences("ring-search",MODE_PRIVATE).getString("recent",""));
         buildUi();
         if(state!=null){link.setText(state.getString("link",""));searchInput.setText(state.getString("searchQuery",""));}
-        renderSearchSuggestions();
+        renderSearchSuggestions();refreshFreshness();
         startup();if(state==null)consumeIntent(getIntent());
     }
     @Override protected void onNewIntent(Intent intent){
@@ -158,7 +166,7 @@ public final class MainActivity extends Activity {
         b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),rounded(primary?PURPLE:Color.rgb(63,61,86),12),null));
         b.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
                 new int[]{Color.rgb(83,81,101),primary?PURPLE:Color.rgb(63,61,86)}));
-        b.setOnClickListener(v->action.run());controls.add(b);return b;
+        UxFeedback.configure(b);b.setOnClickListener(v->{UxFeedback.tap(v);action.run();});controls.add(b);return b;
     }
     private EditText field(int hint){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setHint(t(hint));e.setTextSize(16);controls.add(e);return e;}
     /** Measures real text and available width, including split-screen/foldable changes. */
@@ -206,7 +214,7 @@ public final class MainActivity extends Activity {
         ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);
     }
     private CheckBox check(LinearLayout parent,int label,boolean initial){
-        CheckBox b=new CheckBox(this);b.setText(t(label));b.setTextColor(TEXT);b.setTextSize(16);b.setMinHeight(dp(48));b.setChecked(initial);controls.add(b);add(parent,b,4);return b;
+        CheckBox b=new CheckBox(this);b.setText(t(label));b.setTextColor(TEXT);b.setTextSize(16);b.setMinHeight(dp(48));b.setChecked(initial);UxFeedback.configure(b);b.setOnClickListener(v->UxFeedback.tap(v));controls.add(b);add(parent,b,4);return b;
     }
     private SeekBar seek(LinearLayout parent,int label,int max){SeekBar bar=new SeekBar(this);bar.setContentDescription(t(label));bar.setMax(max);bar.setMinimumHeight(dp(48));controls.add(bar);add(parent,bar,3);return bar;}
 
@@ -228,24 +236,25 @@ public final class MainActivity extends Activity {
         for(LinearLayout panel:new LinearLayout[]{home,editor,success,library,settings})add(root,panel,0);
 
         heading(home,R.string.home_title);
-        LinearLayout importCard=group(home);
-        searchInput=field(R.string.search_hint);
+        LinearLayout importCard=group(home);homeSources=column();add(importCard,homeSources,0);
+        searchInput=new AutoCompleteTextView(this);searchInput.setSingleLine(true);searchInput.setTextColor(TEXT);searchInput.setHintTextColor(MUTED);searchInput.setHint(R.string.search_hint);searchInput.setTextSize(16);controls.add(searchInput);
+        searchInput.setThreshold(1);historyAdapter=new HistoryAdapter();searchInput.setAdapter(historyAdapter);
+        searchInput.setOnItemClickListener((parent,view,position,id)->{String value=historyAdapter.getItem(position);if(value!=null)searchYouTube(value);});
         searchInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         searchInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(SearchHistory.MAX_QUERY*2)});
         searchInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         searchInput.setOnEditorActionListener((v,action,event)->{
-            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){searchYouTube(searchInput.getText().toString());return true;}return false;
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){UxFeedback.tap(searchInput);searchYouTube(searchInput.getText().toString());return true;}return false;
         });
-        add(importCard,searchInput,0);
-        add(importCard,button(R.string.search_action,true,()->searchYouTube(searchInput.getText().toString())),4);
-        searchSuggestions=column();
+        add(homeSources,searchInput,0);
+        add(homeSources,button(R.string.search_action,true,()->searchYouTube(searchInput.getText().toString())),4);
         searchInput.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
-            public void afterTextChanged(android.text.Editable s){searchInput.setError(null);renderSearchSuggestions();}
+            public void afterTextChanged(android.text.Editable s){searchInput.setError(null);}
         });
-        help(importCard,R.string.search_hint_detail);
-        homeChoose=button(R.string.choose_file,false,this::chooseFile);add(importCard,homeChoose,6);
+        help(homeSources,R.string.search_hint_detail);
+        homeChoose=button(R.string.choose_file,false,this::chooseFile);add(homeSources,homeChoose,6);
         linkToggle=button(R.string.paste_link,false,()->{
             setLinksOpen(!linksOpen);if(linksOpen&&link.getText().length()==0)pasteLink(false);
         });add(importCard,linkToggle,4);
@@ -254,24 +263,18 @@ public final class MainActivity extends Activity {
         rowButtons(linkPanel,button(R.string.paste_link,false,()->pasteLink(true)),button(R.string.use_link,true,this::useLink));
         help(linkPanel,R.string.link_help);
         continueClip=button(R.string.continue_clip,false,()->{showPage(Page.EDITOR);message(t(R.string.restored_session));});add(home,continueClip,8);
-        add(home,searchSuggestions,8);
+        freshnessBanner=compactGroup(home);freshnessNote=text("",14,TEXT,false);add(freshnessBanner,freshnessNote,0);
+        bannerDismiss=button(R.string.dismiss_note,false,this::dismissFreshness);add(freshnessBanner,bannerDismiss,4);
+        tipNote=text("",13,MUTED,false);add(home,tipNote,8);
         setLinksOpen(linksOpen);
 
         editorTitle=text(t(R.string.editor_title),22,TEXT,true);add(editor,editorTitle,0);
         sourceLabel=text("",13,MUTED,true);sourceLabel.setMaxLines(2);sourceLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);add(editor,sourceLabel,2);
         LinearLayout choice=compactGroup(editor);editorChoice=choice;add(choice,text(t(R.string.where),16,TEXT,true),0);
-        categoryButtons=new Button[]{button(R.string.calls,false,()->selectCategory(0,true)),button(R.string.notifications,false,()->selectCategory(1,true)),button(R.string.alarms,false,()->selectCategory(2,true))};
-        for(Button type:categoryButtons){type.setTextSize(14);type.setPadding(dp(4),dp(4),dp(4),dp(4));}
-        ResponsiveRow categoryRow=rowButtons(choice,categoryButtons);
-        categoryPicker=spinner(choice);categoryPicker.setContentDescription(t(R.string.where));setOptions(categoryPicker,new String[]{t(R.string.calls),t(R.string.notifications),t(R.string.alarms)});categoryPicker.setVisibility(View.GONE);
+        categoryPicker=spinner(choice);categoryPicker.setContentDescription(t(R.string.where));setOptions(categoryPicker,new String[]{t(R.string.calls),t(R.string.notifications),t(R.string.alarms)});
         categoryPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            @Override public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(categoryPicker.isShown()&&!updating&&!busy&&source!=null&&pos!=category)selectCategory(pos,true);}
+            @Override public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(categoryPicker.isShown()&&!updating&&!busy&&source!=null&&pos!=category){UxFeedback.tap(categoryPicker);selectCategory(pos,true);}}
             @Override public void onNothingSelected(AdapterView<?> p){}
-        });
-        choice.addOnLayoutChangeListener((v,l,top,right,bottom,ol,ot,orr,ob)->{
-            if(right-l==orr-ol)return;float widest=0;for(Button type:categoryButtons)widest=Math.max(widest,type.getPaint().measureText(type.getText().toString())+dp(12));
-            boolean compact=(right-l-choice.getPaddingLeft()-choice.getPaddingRight()-dp(12))/3f<widest||getResources().getConfiguration().fontScale>1.3f;
-            categoryRow.setVisibility(compact?View.GONE:View.VISIBLE);categoryPicker.setVisibility(compact?View.VISIBLE:View.GONE);
         });
         editorBody=new LinearLayout(this);editorBody.setOrientation(LinearLayout.VERTICAL);add(editor,editorBody,0);
         editorLeft=column();editorRight=column();editorBody.addView(editorLeft,new LinearLayout.LayoutParams(-1,-2));editorBody.addView(editorRight,new LinearLayout.LayoutParams(-1,-2));
@@ -279,7 +282,7 @@ public final class MainActivity extends Activity {
         LinearLayout waveCard=compactGroup(editorLeft);
         waveform=new WaveformView(this);controls.add(waveform);waveCard.addView(waveform,new LinearLayout.LayoutParams(-1,dp(108)));
         waveform.setListener((from,len,finished)->{
-            if(!isEditing())return;selectionTouched=true;applyRange(from,len,true);if(finished)saveSession(false);
+            if(!isEditing())return;selectionTouched=true;applyRange(from,len,true);if(finished){UxFeedback.tap(waveform);saveSession(false);}
         });
         segmentLabel=text("",16,PURPLE,true);add(waveCard,segmentLabel,4);waveHint=text(t(R.string.analyse),13,MUTED,false);add(waveCard,waveHint,4);
         sourceTime=text("",14,MUTED,false);add(waveCard,sourceTime,4);
@@ -287,19 +290,15 @@ public final class MainActivity extends Activity {
         startHere=button(R.string.start_here,false,this::usePlaybackPosition);
         LinearLayout clipControls=compactGroup(editorRight);
         add(clipControls,text(t(R.string.duration),15,MUTED,true),0);
-        presetButtons=new Button[4];for(int i=0;i<presetButtons.length;i++){
-            final int index=i;presetButtons[i]=buttonText("",false,()->{int[] choices=ClipPresets.choices(category,durationMs);if(index<choices.length){int seconds=choices[index];if(seconds==0){selectionTouched=true;applyRange(0,durationMs,true);}else setLength(seconds);}});
-        }
-        for(Button b:presetButtons){b.setTextSize(14);b.setPadding(dp(3),dp(4),dp(3),dp(4));}
-        rowButtons(clipControls,presetButtons);
-        rowButtons(clipControls,original,startHere);
-        quick=button(R.string.quick_first,true,this::quickClip);add(clipControls,quick,4);
-        suggestBox=column();add(clipControls,suggestBox,2);
+        durationChoice=buttonText("",false,this::showDurationChoices);add(clipControls,durationChoice,3);
         help(clipControls,R.string.category_help);
 
         advancedToggle=button(R.string.advanced,false,()->setAdvancedOpen(!advancedOpen));add(editorRight,advancedToggle,8);
         advancedPanel=group(editorRight);
         add(advancedPanel,text(t(R.string.precision),19,TEXT,true),0);
+        rowButtons(advancedPanel,original,startHere);
+        quick=button(R.string.quick_first,false,this::quickClip);add(advancedPanel,quick,4);
+        suggestBox=column();add(advancedPanel,suggestBox,2);
         trackPanel=column();add(advancedPanel,trackPanel,6);add(trackPanel,text(t(R.string.audio_track),14,MUTED,false),0);
         track=spinner(trackPanel);setOptions(track,new String[]{t(R.string.no_audio)});
         add(advancedPanel,text(t(R.string.start_position),14,MUTED,false),8);start=seek(advancedPanel,R.string.start_position,0);
@@ -311,7 +310,7 @@ public final class MainActivity extends Activity {
                 if(!updating&&user&&source!=null){selectionTouched=true;applyRange(start.getProgress(),length.getProgress()*1000L,true);}
             }
             @Override public void onStartTrackingTouch(SeekBar b){}
-            @Override public void onStopTrackingTouch(SeekBar b){saveSession(false);}
+            @Override public void onStopTrackingTouch(SeekBar b){UxFeedback.tap(b);saveSession(false);}
         };start.setOnSeekBarChangeListener(changed);length.setOnSeekBarChangeListener(changed);
         storageToggle=button(R.string.storage_options,false,()->{storageOptionsOpen=!storageOptionsOpen;updateAdvancedSections();});add(advancedPanel,storageToggle,6);
         storageOptions=column();add(advancedPanel,storageOptions,0);
@@ -325,7 +324,7 @@ public final class MainActivity extends Activity {
         gain.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar bar,int v,boolean user){volumeLabel.setText(t(R.string.volume_adjust,v-12));if(user&&!updating)effectsChanged();}
             @Override public void onStartTrackingTouch(SeekBar b){}
-            @Override public void onStopTrackingTouch(SeekBar b){saveSession(false);}
+            @Override public void onStopTrackingTouch(SeekBar b){UxFeedback.tap(b);saveSession(false);}
         });
         compact=check(storageOptions,R.string.compact,getPreferences(MODE_PRIVATE).getBoolean("compact",false));help(storageOptions,R.string.compact_help);
         for(CheckBox b:new CheckBox[]{balance,fade,compact})b.setOnCheckedChangeListener((v,checked)->{if(!updating&&!busy)effectsChanged();});
@@ -348,27 +347,31 @@ public final class MainActivity extends Activity {
         add(success,button(R.string.library,false,this::openLibrary),10);
 
         heading(library,R.string.library);libraryHeading=text(t(R.string.library_loading),15,MUTED,false);add(library,libraryHeading,4);
-        add(library,button(R.string.refresh,false,this::loadLibrary),5);libraryItems=column();add(library,libraryItems,0);
+        add(library,button(R.string.refresh,false,this::loadLibrary),5);librarySkeleton=new SkeletonView(this,false);library.addView(librarySkeleton,new LinearLayout.LayoutParams(-1,dp(210)));librarySkeleton.setVisibility(View.GONE);libraryItems=column();add(library,libraryItems,0);
         add(library,button(R.string.choose_file,true,this::chooseFile),10);
 
         heading(settings,R.string.settings_title);
-        LinearLayout settingsCard=group(settings);help(settingsCard,R.string.privacy);help(settingsCard,R.string.limits);help(settingsCard,R.string.sound_settings_help);
+        LinearLayout settingsCard=group(settings);
+        buttonSounds=check(settingsCard,R.string.button_sounds,UxFeedback.prefs(this).getBoolean("buttonSounds",false));
+        buttonSounds.setOnCheckedChangeListener((v,checked)->{UxFeedback.prefs(this).edit().putBoolean("buttonSounds",checked).apply();for(View view:controls)UxFeedback.configure(view);});
+        help(settingsCard,R.string.feedback_help);
+        add(settingsCard,button(R.string.background_alerts,false,this::requestNotificationAccess),6);
+        help(settingsCard,R.string.background_help);
         add(settingsCard,button(R.string.android_settings,false,this::openSoundSettings),8);
-        restoreButtons=new Button[3];
-        for(int i=0;i<3;i++){final int cat=categories[i];restoreButtons[i]=buttonText(t(R.string.restore,soundName(cat)),false,()->requestPermission(new PermissionFlow.Request(true,cat,null)));add(settingsCard,restoreButtons[i],5);}
-        add(settingsCard,button(R.string.review_sounds,false,()->{reviewingSounds=true;showPage(Page.LIBRARY);loadLibrary();}),6);
-        add(settingsCard,button(R.string.export_help,false,this::showYouTubeHelp),6);
+        restoreMenu=button(R.string.restore_menu,false,this::showRestoreMenu);add(settingsCard,restoreMenu,5);
+        add(settingsCard,button(R.string.settings_more,false,this::showSettingsMore),6);
 
         LinearLayout dock=column();dock.setBackgroundColor(CARD);dock.setPadding(dp(15),dp(8),dp(15),dp(8));shell.addView(dock,new LinearLayout.LayoutParams(-1,-2));
         status=text(t(R.string.loading),14,PURPLE,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(dock,status,0);
         details=button(R.string.details,false,()->new AlertDialog.Builder(this).setTitle(R.string.details).setMessage(technicalDetail).setPositiveButton(R.string.ok,null).show());add(dock,details,3);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(dock,progress,3);
         cancel=button(R.string.cancel_operation,false,this::cancelOperation);controls.remove(cancel);add(dock,cancel,3);
+        notifyReady=button(R.string.notify_ready,false,this::requestNotificationAccess);controls.remove(notifyReady);notifyReady.setVisibility(View.GONE);add(dock,notifyReady,3);
         recoveryActions=column();add(dock,recoveryActions,0);
         retryAction=button(R.string.retry_action,true,()->{Runnable action=failedRetry;if(action!=null)action.run();});
         recoveryFile=button(R.string.choose_saved,false,this::chooseFile);rowButtons(recoveryActions,retryAction,recoveryFile);
         actions=column();add(dock,actions,0);preview=button(R.string.preview,false,this::previewClip);install=button(R.string.set_ringtone,true,this::installTone);rowButtons(actions,preview,install);
-        homeTools=column();add(dock,homeTools,0);rowButtons(homeTools,button(R.string.library,false,this::openLibrary),button(R.string.settings_help,false,()->{returnPage=Page.HOME;showPage(Page.SETTINGS);message("");}));
+        homeTools=column();add(dock,homeTools,0);homeMore=button(R.string.search_other_options,false,this::showHomeMore);add(homeTools,homeMore,0);
 
         track.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             @Override public void onItemSelected(AdapterView<?> p,View v,int pos,long id){
@@ -397,7 +400,8 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){navigateBack();}
     private void setLinksOpen(boolean open){
-        linksOpen=open;linkPanel.setVisibility(open?View.VISIBLE:View.GONE);linkToggle.setText(open?R.string.hide_link:R.string.paste_link);
+        linksOpen=open;homeSources.setVisibility(open?View.GONE:View.VISIBLE);linkPanel.setVisibility(open?View.VISIBLE:View.GONE);linkToggle.setText(open?R.string.hide_link:R.string.paste_link);
+        if(homeTools!=null){refreshControls();refreshFreshness();}
         if(!open&&waitingLink){waitingLink=false;ui.post(this::drainShares);}
     }
     private void updateAdvancedSections(){
@@ -426,24 +430,17 @@ public final class MainActivity extends Activity {
     private void message(String value){if(destroyed||status==null)return;technicalDetail="";failedRetry=null;failedFileRecovery=false;status.setText(value);status.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);details.setVisibility(View.GONE);if(recoveryActions!=null)recoveryActions.setVisibility(View.GONE);}
     private boolean isEditing(){return source!=null&&!tracks.isEmpty()&&!busy&&pendingPermission==null;}
     private void refreshControls(){
-        if(install==null||progress==null||restoreButtons==null)return;
+        if(install==null||progress==null||restoreMenu==null)return;
         boolean available=!busy&&pendingPermission==null&&externalRequest==0,loaded=source!=null&&!tracks.isEmpty()&&available;
         for(View v:controls)v.setEnabled(available);
         if(back!=null)back.setEnabled(available);
-        continueClip.setVisibility(source==null?View.GONE:View.VISIBLE);
+        continueClip.setVisibility(source==null||linksOpen?View.GONE:View.VISIBLE);
         trackPanel.setVisibility(tracks.size()>1?View.VISIBLE:View.GONE);track.setEnabled(loaded&&tracks.size()>1);
         waveform.setEnabled(loaded);start.setEnabled(loaded&&start.getMax()>0);length.setEnabled(loaded&&length.getMax()>1);
         minus.setEnabled(loaded&&clipStart()>0);plus.setEnabled(loaded&&clipStart()<start.getMax());name.setEnabled(loaded);
         for(CheckBox b:new CheckBox[]{compact,balance,fade})b.setEnabled(loaded);gain.setEnabled(loaded);
-        int[] choices=ClipPresets.choices(category,durationMs);
-        for(int i=0;i<presetButtons.length;i++){
-            Button b=presetButtons[i];boolean shown=i<choices.length;b.setVisibility(shown?View.VISIBLE:View.GONE);b.setEnabled(loaded&&shown);
-            if(shown){int seconds=choices[i];b.setText(seconds==0?t(R.string.whole_clip):getResources().getQuantityString(R.plurals.seconds,seconds,seconds));}
-        }
-        for(int i=0;i<categoryButtons.length;i++){
-            Button b=categoryButtons[i];b.setSelected(i==category);b.setContentDescription(t(i==0?R.string.calls:i==1?R.string.notifications:R.string.alarms)+(i==category?" ✓":""));
-            b.setTextColor(i==category?BG:TEXT);b.setBackgroundTintList(ColorStateList.valueOf(i==category?PURPLE:Color.rgb(63,61,86)));b.setEnabled(loaded);
-        }
+        durationChoice.setText(t(R.string.duration_value,String.format(Locale.getDefault(),"%.1f",clipLength()/1000.0)));
+        durationChoice.setEnabled(loaded);
         categoryPicker.setEnabled(loaded);if(categoryPicker.getSelectedItemPosition()!=category)categoryPicker.setSelection(category);
         preview.setEnabled(loaded);install.setEnabled(loaded);quick.setEnabled(loaded);original.setEnabled(loaded);
         install.setText(category==1?R.string.set_notification:category==2?R.string.set_alarm:R.string.set_ringtone);
@@ -451,12 +448,12 @@ public final class MainActivity extends Activity {
         startHere.setVisibility(playback==Playback.ORIGINAL&&prepared?View.VISIBLE:View.GONE);startHere.setEnabled(loaded&&prepared);
         test.setText(playback==Playback.TEST?R.string.stop_test:R.string.test_sound);test.setEnabled(available&&successUri!=null);
         undo.setVisibility(ToneStore.hasPrevious(this,successType)?View.VISIBLE:View.GONE);undo.setEnabled(available);
-        for(int i=0;i<restoreButtons.length;i++){restoreButtons[i].setVisibility(ToneStore.hasPrevious(this,categories[i])?View.VISIBLE:View.GONE);restoreButtons[i].setEnabled(available);}
+        restoreMenu.setEnabled(available&&(ToneStore.hasPrevious(this,categories[0])||ToneStore.hasPrevious(this,categories[1])||ToneStore.hasPrevious(this,categories[2])));
         actions.setVisibility(page==Page.EDITOR&&source!=null?View.VISIBLE:View.GONE);
-        homeTools.setVisibility(page==Page.HOME&&!busy?View.VISIBLE:View.GONE);editAgain.setVisibility(source==null||!successFromEditor?View.GONE:View.VISIBLE);
+        homeTools.setVisibility(page==Page.HOME&&!busy&&!linksOpen?View.VISIBLE:View.GONE);editAgain.setVisibility(source==null||!successFromEditor?View.GONE:View.VISIBLE);
         recoveryActions.setVisibility(!busy&&(failedRetry!=null||failedFileRecovery)?View.VISIBLE:View.GONE);
         retryAction.setVisibility(failedRetry==null?View.GONE:View.VISIBLE);recoveryFile.setVisibility(failedFileRecovery?View.VISIBLE:View.GONE);
-        progress.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(active!=null&&!active.isCommitting());
+        progress.setVisibility(busy||player!=null&&!prepared?View.VISIBLE:View.GONE);cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(active!=null&&!active.isCommitting());
         details.setVisibility(!technicalDetail.isEmpty()&&!busy?View.VISIBLE:View.GONE);
         if(page==Page.LIBRARY)updateLibraryPlayback();
     }
@@ -491,20 +488,20 @@ public final class MainActivity extends Activity {
     private void clearSuggestions(){for(View v:suggestionControls)controls.remove(v);suggestionControls.clear();suggestBox.removeAllViews();}
     private void startAnalysis(){
         cancelAnalysis();clearSuggestions();AudioEngine.Track selected=selectedTrack();File input=source;if(selected==null||input==null)return;
-        waveform.setData(durationMs,null);waveform.setSelection(clipStart(),clipLength());waveHint.setText(R.string.analyse);sourceTime.setText(t(R.string.source_time,clock(0),clock(durationMs)));
+        waveform.setData(durationMs,null);waveform.setSelection(clipStart(),clipLength());waveform.setLoading(true);waveHint.setText(R.string.analyse);sourceTime.setText(t(R.string.source_time,clock(0),clock(durationMs)));
         refreshQuick();JobControl job=new JobControl(120_000);analysisJob=job;
         ANALYSIS.execute(()->{
             try{
                 AudioAnalysis.Result result=AudioAnalysis.scan(input,selected,getCacheDir(),job);job.check();
                 ui.post(()->{
                     if(destroyed||analysisJob!=job||source==null||!input.equals(source)||activeTrack!=selected.index())return;
-                    analysisJob=null;analysisResult=result;waveform.setData(durationMs,result.peaks());waveform.setSelection(clipStart(),clipLength());
+                    analysisJob=null;analysisResult=result;waveform.setLoading(false);waveform.setData(durationMs,result.peaks());waveform.setSelection(clipStart(),clipLength());
                     waveHint.setText(result.sampled()?R.string.sampled:R.string.analysed);renderSuggestions();refreshQuick();
                     if(!selectionTouched&&!busy&&pendingPermission==null&&playback==Playback.NONE&&result.suggestions().length>0){
                         applyRange(result.suggestions()[0],clipLength(),false);saveSession(false);
                     }
                 });
-            }catch(Exception e){ui.post(()->{if(!destroyed&&analysisJob==job){analysisJob=null;waveHint.setText(R.string.analysis_unavailable);refreshQuick();}});}
+            }catch(Exception e){ui.post(()->{if(!destroyed&&analysisJob==job){analysisJob=null;waveform.setLoading(false);waveHint.setText(R.string.analysis_unavailable);refreshQuick();}});}
         });
     }
     private void refreshQuick(){
@@ -524,7 +521,7 @@ public final class MainActivity extends Activity {
 
     private JobControl begin(int label){
         if(busy||destroyed||pendingPermission!=null)return null;
-        busy=true;active=new JobControl(TIMEOUT_MS);JobControl job=active;activeRetry=null;activeFileRecovery=false;progress.setIndeterminate(true);message(t(label));refreshControls();
+        busy=true;backgroundJob=false;active=new JobControl(TIMEOUT_MS);JobControl job=active;activeRetry=null;activeFileRecovery=false;progress.setIndeterminate(true);message(t(label));refreshControls();
         timeout=()->{if(active==job&&job.cancel("Operation timed out.")){message(t(R.string.timeout_clean));cancel.setEnabled(false);}};
         ui.postDelayed(timeout,TIMEOUT_MS);return job;
     }
@@ -532,6 +529,7 @@ public final class MainActivity extends Activity {
         ui.post(()->{if(destroyed||active!=job)return;try{job.check();}catch(IOException canceled){return;}
             status.setVisibility(View.VISIBLE);status.setText(percent>=0?t(R.string.with_percent,t(label),Math.min(100,percent)):t(label));
             progress.setIndeterminate(percent<0);if(percent>=0)progress.setProgress(Math.min(100,percent));
+            if(backgroundJob)TaskService.progress(this,job,t(label),percent);
         });
     }
     private void cancelOperation(){
@@ -540,7 +538,10 @@ public final class MainActivity extends Activity {
     }
     private void finish(JobControl job,String text){
         if(destroyed||active!=job)return;
-        if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;active=null;busy=false;message(text);refreshControls();ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
+        if(timeout!=null)ui.removeCallbacks(timeout);timeout=null;
+        if(offerNotification!=null)ui.removeCallbacks(offerNotification);offerNotification=null;notifyReady.setVisibility(View.GONE);
+        if(backgroundJob)TaskService.finish(this,job,text.isEmpty()?t(R.string.background_done):text,!foreground);backgroundJob=false;
+        active=null;busy=false;librarySkeleton.setVisibility(View.GONE);libraryItems.setVisibility(View.VISIBLE);message(text);refreshControls();ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
     }
     private void problem(String detail,int label){
         message(t(label));technicalDetail=detail==null?"":detail;refreshControls();
@@ -556,7 +557,7 @@ public final class MainActivity extends Activity {
                 low.contains("currently used")?R.string.error_delete:
                 low.contains("no longer available")?R.string.error_saved:
                 low.contains("unsupported")||low.contains("encrypted")||low.contains("decoder")||low.contains("no supported audio")?R.string.error_format:fallback;
-        String report=detail;runOnUiThread(()->{if(destroyed||active!=job)return;Runnable retry=activeRetry;boolean file=activeFileRecovery;finish(job,t(error));if(error!=R.string.canceled){failedRetry=retry;failedFileRecovery=file;if(error!=R.string.timed_out)technicalDetail=report;refreshControls();}});
+        String report=detail;runOnUiThread(()->{if(destroyed||active!=job)return;if(foreground&&error!=R.string.canceled)UxFeedback.error(status);Runnable retry=activeRetry;boolean file=activeFileRecovery;finish(job,t(error));if(error!=R.string.canceled){failedRetry=retry;failedFileRecovery=file;if(error!=R.string.timed_out)technicalDetail=report;refreshControls();}});
     }
 
     private void startup(){
@@ -579,7 +580,7 @@ public final class MainActivity extends Activity {
                         else if(state!=null&&(initialPage==Page.EDITOR||pendingPermission!=null))showPage(Page.EDITOR);
                         else showPage(Page.HOME);
                         finish(job,t(badSession?R.string.session_invalid:state==null?R.string.ready_home:R.string.restored_session)+(recoveryWarning?" "+t(R.string.recovery_warning):""));
-                        if(state!=null)startAnalysis();
+                        refreshFreshness();if(state!=null)startAnalysis();
                         if(initialPage==Page.LIBRARY&&pendingPermission==null&&!waitingLink&&restoredLinkConfirmation==null&&externalRequest==0)openLibrary();
                         else if(initialPage==Page.SETTINGS&&pendingPermission==null&&restoredLinkConfirmation==null&&externalRequest==0)showPage(Page.SETTINGS);
                     }catch(Exception e){fail(job,e,R.string.error_general);}
@@ -631,18 +632,102 @@ public final class MainActivity extends Activity {
                 .setNeutralButton(R.string.search_clear,(d,w)->clearHistory()).setNegativeButton(R.string.cancel,null).create();
         historyDialog.setOnDismissListener(d->{historyDialog=null;ui.post(this::resumeLinkAndDrain);});historyDialog.show();
     }
-    private void renderSearchSuggestions(){
-        if(searchSuggestions==null)return;
-        controls.removeAll(searchControls);searchControls.clear();searchSuggestions.removeAllViews();
-        String query=SearchHistory.normalize(searchInput.getText().toString());
-        List<String> matches=SearchHistory.suggest(recentSearches,query,3);
-        if(!matches.isEmpty()){
-            add(searchSuggestions,text(t(query.isEmpty()?R.string.search_recent:R.string.search_suggestions),14,MUTED,true),2);
-            for(String item:matches){Button b=buttonText(item,false,()->{searchInput.setText(item);searchYouTube(item);});b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);b.setContentDescription(item);searchControls.add(b);add(searchSuggestions,b,2);}
-        }
-        if(!recentSearches.isEmpty()){Button more=button(R.string.history_action,false,this::showHistory);searchControls.add(more);add(searchSuggestions,more,2);}
-        searchSuggestions.setVisibility(searchSuggestions.getChildCount()==0?View.GONE:View.VISIBLE);refreshControls();
+    private final class HistoryAdapter extends ArrayAdapter<String> {
+        private volatile List<String> snapshot=java.util.Collections.emptyList();
+        HistoryAdapter(){super(MainActivity.this,android.R.layout.simple_dropdown_item_1line,new ArrayList<>());}
+        void update(List<String> value){snapshot=new ArrayList<>(value);getFilter().filter(searchInput.getText());}
+        private final Filter filter=new Filter(){
+            @Override protected FilterResults performFiltering(CharSequence query){
+                FilterResults r=new FilterResults();String value=SearchHistory.normalize(query==null?"":query.toString());
+                List<String> found=value.isEmpty()?java.util.Collections.emptyList():SearchHistory.suggest(snapshot,value,3);
+                r.values=found;r.count=found.size();return r;
+            }
+            @Override protected void publishResults(CharSequence query,FilterResults results){
+                setNotifyOnChange(false);clear();
+                if(results.values instanceof List<?> list)for(Object item:list)if(item instanceof String value)add(value);
+                notifyDataSetChanged();
+            }
+            @Override public CharSequence convertResultToString(Object item){return String.valueOf(item);}
+        };
+        @Override public Filter getFilter(){return filter;}
     }
+    private void renderSearchSuggestions(){if(historyAdapter!=null)historyAdapter.update(recentSearches);}
+    private void showDurationChoices(){
+        if(!isEditing())return;
+        int[] values=ClipPresets.choices(category,durationMs);
+        String[] labels=new String[values.length+1];
+        for(int i=0;i<values.length;i++)labels[i]=values[i]==0?t(R.string.whole_clip):getResources().getQuantityString(R.plurals.seconds,values[i],values[i]);
+        labels[values.length]=t(R.string.custom_duration);
+        durationDialog=new AlertDialog.Builder(this).setTitle(R.string.duration).setItems(labels,(d,which)->{
+            if(which==values.length){setAdvancedOpen(true);length.requestFocus();length.post(()->{android.graphics.Rect r=new android.graphics.Rect();length.getDrawingRect(r);length.requestRectangleOnScreen(r);});}
+            else if(values[which]==0){selectionTouched=true;applyRange(0,durationMs,true);}
+            else setLength(values[which]);
+        }).setNegativeButton(R.string.cancel,null).create();durationDialog.show();
+    }
+    private AlertDialog moreDialog;
+    private void showHomeMore(){
+        String[] options={t(R.string.library),t(R.string.history_action),t(R.string.settings_help)};
+        moreDialog=new AlertDialog.Builder(this).setTitle(R.string.search_other_options).setItems(options,(dialog,i)->{
+            if(i==0)openLibrary();else if(i==1){if(recentSearches.isEmpty())message(t(R.string.history_empty));else showHistory();}
+            else{ returnPage=Page.HOME;showPage(Page.SETTINGS);message("");}
+        }).setNegativeButton(R.string.cancel,null).create();moreDialog.setOnDismissListener(d->{moreDialog=null;ui.post(this::resumeLinkAndDrain);});moreDialog.show();
+    }
+    private void showRestoreMenu(){
+        List<String> labels=new ArrayList<>();List<Integer> types=new ArrayList<>();
+        for(int type:categories)if(ToneStore.hasPrevious(this,type)){labels.add(t(R.string.restore,soundName(type)));types.add(type);}
+        if(labels.isEmpty())return;
+        new AlertDialog.Builder(this).setTitle(R.string.restore_menu).setItems(labels.toArray(new String[0]),(d,i)->requestPermission(new PermissionFlow.Request(true,types.get(i),null))).setNegativeButton(R.string.cancel,null).show();
+    }
+    private void showSettingsMore(){
+        settingsMoreDialog=new AlertDialog.Builder(this).setTitle(R.string.settings_more).setItems(new String[]{t(R.string.review_sounds),t(R.string.export_help),t(R.string.about_privacy),t(R.string.show_guide)},(d,i)->{
+            if(i==0){reviewingSounds=true;showPage(Page.LIBRARY);loadLibrary();}
+            else if(i==1)showYouTubeHelp();
+            else if(i==2)new AlertDialog.Builder(this).setTitle(R.string.about_privacy).setMessage(t(R.string.privacy)+"\n\n"+t(R.string.limits)+"\n\n"+t(R.string.sound_settings_help)).setPositiveButton(R.string.ok,null).show();
+            else new AlertDialog.Builder(this).setTitle(R.string.show_guide).setMessage(t(R.string.onboard_steps)).setPositiveButton(R.string.ok,null).show();
+        }).setNegativeButton(R.string.cancel,null).create();settingsMoreDialog.show();
+    }
+    private static final String UX_VERSION="2.4.0";
+    private boolean existingInstall(){
+        try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);return info.lastUpdateTime>info.firstInstallTime||!recentSearches.isEmpty()||source!=null;}
+        catch(Exception ignored){return !recentSearches.isEmpty();}
+    }
+    private void refreshFreshness(){
+        if(freshnessBanner==null)return;
+        android.content.SharedPreferences prefs=UxFeedback.prefs(this);
+        boolean onboarding=prefs.getBoolean("onboardingDone",false), updated=existingInstall();
+        boolean showGuide=!onboarding&&!updated;
+        boolean showNew=!showGuide&&!UX_VERSION.equals(prefs.getString("seenVersion",""))&&(updated||onboarding);
+        // A fresh user who dismisses the guide has already seen the current version.
+        freshnessBanner.setVisibility(!linksOpen&&(showGuide||showNew)?View.VISIBLE:View.GONE);
+        tipNote.setVisibility(linksOpen?View.GONE:View.VISIBLE);
+        freshnessNote.setText(showGuide?t(R.string.onboard_steps):t(R.string.whats_new));
+        freshnessBanner.setTag(showGuide?"guide":"update");
+        int[] tips={R.string.tip_preview,R.string.tip_notifications,R.string.tip_original,R.string.tip_edit};
+        int index=Math.floorMod(java.time.LocalDate.now().toEpochDay(),tips.length);
+        tipNote.setText(t(tips[index]));
+    }
+    private void dismissFreshness(){
+        UxFeedback.prefs(this).edit().putBoolean("onboardingDone",true).putString("seenVersion",UX_VERSION).apply();refreshFreshness();
+    }
+    private void requestNotificationAccess(){
+        if(TaskService.canNotify(this)){message(t(R.string.alerts_enabled));notifyReady.setVisibility(View.GONE);return;}
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!UxFeedback.prefs(this).getBoolean("notificationAsked",false)){
+            UxFeedback.prefs(this).edit().putBoolean("notificationAsked",true).apply();
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFY_PERMISSION);
+        }else try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}
+        catch(RuntimeException e){message(t(R.string.alerts_settings));}
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==NOTIFY_PERMISSION){notifyReady.setVisibility(View.GONE);if(!busy)message(t(TaskService.canNotify(this)?R.string.alerts_enabled:R.string.alerts_optional));}
+    }
+    private void supportBackground(JobControl job,int label){
+        if(job==null||!foreground)return;
+        backgroundJob=TaskService.begin(this,job,t(label));
+        offerNotification=()->{if(active==job&&backgroundJob&&!TaskService.canNotify(this))notifyReady.setVisibility(View.VISIBLE);};
+        ui.postDelayed(offerNotification,2000);
+    }
+
     private void searchYouTube(String text){
         if(busy||pendingPermission!=null||externalRequest!=0||linkDialog!=null)return;
         String query=SearchHistory.normalize(text);
@@ -651,7 +736,7 @@ public final class MainActivity extends Activity {
         waitingLink=false;stopPlayback(null);
         android.view.inputmethod.InputMethodManager keyboard=getSystemService(android.view.inputmethod.InputMethodManager.class);
         if(keyboard!=null)keyboard.hideSoftInputFromWindow(searchInput.getWindowToken(),0);
-        searchInput.clearFocus();
+        searchInput.dismissDropDown();searchInput.clearFocus();
         try{
             externalRequest=SEARCH;refreshControls();
             startActivityForResult(new Intent(this,YouTubeSearchActivity.class).putExtra(YouTubeSearchActivity.QUERY,query),SEARCH);
@@ -704,7 +789,7 @@ public final class MainActivity extends Activity {
         else resumeLinkAndDrain();
     }
     private void resumeLinkAndDrain(){
-        if(busy||destroyed||!foreground||externalRequest!=0||pendingPermission!=null||linkDialog!=null||historyDialog!=null)return;
+        if(busy||destroyed||!foreground||externalRequest!=0||pendingPermission!=null||linkDialog!=null||historyDialog!=null||moreDialog!=null&&moreDialog.isShowing())return;
         if(restoredLinkConfirmation!=null){
             String restored=restoredLinkConfirmation;restoredLinkConfirmation=null;
             showPage(Page.HOME);setLinksOpen(true);link.setText(restored);useLink();return;
@@ -757,7 +842,7 @@ public final class MainActivity extends Activity {
     }
     private void importUri(Uri uri){importMedia((f,j)->{String n=MediaImport.displayName(getContentResolver(),uri,j);MediaImport.fromUri(getContentResolver(),uri,f,j,pc->reportProgress(j,R.string.copying_audio,pc));return n;},R.string.error_format,R.string.importing,()->importUri(uri));}
     private void importMedia(ImportJob task,int failure,int label,Runnable retry){
-        stopPlayback(null);JobControl job=begin(label);if(job==null)return;activeRetry=retry;activeFileRecovery=true;
+        stopPlayback(null);JobControl job=begin(label);if(job==null)return;supportBackground(job,label);activeRetry=retry;activeFileRecovery=true;
         WORKER.execute(()->{
             File temp=null;
             try{
@@ -813,7 +898,7 @@ public final class MainActivity extends Activity {
         PermissionFlow.Selection s=currentSelection();if(busy||source==null||s==null)return;
         stopPlayback(null);saveSession(false);
         File input=source;File reuse=s.equals(cachedSelection)&&cachedClip!=null&&cachedClip.isFile()?cachedClip:null;
-        JobControl job=begin(assign?R.string.creating_sound:R.string.preparing_preview);if(job==null)return;activeRetry=assign?this::installTone:this::previewClip;activeFileRecovery=true;
+        JobControl job=begin(assign?R.string.creating_sound:R.string.preparing_preview);if(job==null)return;if(assign)supportBackground(job,R.string.creating_sound);activeRetry=assign?this::installTone:this::previewClip;activeFileRecovery=true;
         WORKER.execute(()->{
             File temp=null;
             try{
@@ -839,7 +924,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void showSuccess(Uri uri,int type,String title){
-        successUri=uri;successType=type;successTitle=title;successBody.setText(t(R.string.success_body,title,soundName(type)));showPage(Page.SUCCESS);
+        if(foreground)UxFeedback.confirmed(install);successUri=uri;successType=type;successTitle=title;successBody.setText(t(R.string.success_body,title,soundName(type)));showPage(Page.SUCCESS);
     }
     private void performRestore(int selected){
         stopPlayback(null);JobControl job=begin(R.string.undoing);if(job==null)return;
@@ -892,7 +977,7 @@ public final class MainActivity extends Activity {
             });
             p.setOnCompletionListener(ready->{if(player==ready)stopPlayback(t(R.string.preview_finished));});
             p.setOnErrorListener((ready,w,x)->{if(player==ready){stopPlayback(null);problem(t(R.string.playback_error_details),R.string.error_play);}return true;});
-            p.prepareAsync();message(t(R.string.prepare_playback));refreshControls();
+            progress.setIndeterminate(true);p.prepareAsync();message(t(R.string.prepare_playback));refreshControls();
         }catch(Exception e){stopPlayback(null);problem(e.getMessage(),R.string.error_play);}
     }
     private void tickPlayback(MediaPlayer p,Playback mode){
@@ -911,11 +996,11 @@ public final class MainActivity extends Activity {
         if(was&&info!=null)message(info);if(!destroyed)refreshControls();
     }
 
-    private record LibraryRow(Button play,String key,Button delete,boolean protectedSound){}
+    private record LibraryRow(Button play,String key){}
     private final ArrayList<LibraryRow> libraryRows=new ArrayList<>();
     private void openLibrary(){reviewingSounds=false;showPage(Page.LIBRARY);loadLibrary();}
     private void loadLibrary(){
-        stopPlayback(null);JobControl job=begin(R.string.library_loading);if(job==null)return;activeRetry=this::loadLibrary;
+        stopPlayback(null);JobControl job=begin(R.string.library_loading);if(job==null)return;activeRetry=this::loadLibrary;libraryHeading.setText(R.string.library_loading);libraryItems.setVisibility(View.GONE);librarySkeleton.setVisibility(View.VISIBLE);
         WORKER.execute(()->{try{
             List<ToneStore.SavedTone> tones=ToneStore.list(getApplicationContext(),job);job.check();
             runOnUiThread(()->{if(destroyed||active!=job)return;renderLibrary(tones);finish(job,"");});
@@ -933,20 +1018,24 @@ public final class MainActivity extends Activity {
                 else startPlayback(Playback.LIBRARY,null,tone.uri(),tone.key(),tone.type());
             });
             Button use=libraryButton(R.string.reuse,()->chooseReuse(tone));rowButtons(row,play,use);
-            Button rename=libraryButton(R.string.rename,()->renameTone(tone));Button delete=libraryButton(R.string.delete,()->deleteTone(tone));rowButtons(row,rename,delete);
-            if(tone.protectedSound())help(row,R.string.protected_sound);libraryRows.add(new LibraryRow(play,tone.key(),delete,tone.protectedSound()));
+            Button more=libraryButton(R.string.search_other_options,()->showToneMore(tone));add(row,more,4);
+            if(tone.protectedSound())help(row,R.string.protected_sound);libraryRows.add(new LibraryRow(play,tone.key()));
         }
         refreshControls();
     }
     private void updateLibraryPlayback(){
-        for(LibraryRow row:libraryRows){row.play.setText(playback==Playback.LIBRARY&&row.key.equals(playingKey)?R.string.stop_preview:R.string.preview);row.delete.setEnabled(!busy&&pendingPermission==null&&!row.protectedSound);}
+        for(LibraryRow row:libraryRows){row.play.setText(playback==Playback.LIBRARY&&row.key.equals(playingKey)?R.string.stop_preview:R.string.preview);}
+    }
+    private void showToneMore(ToneStore.SavedTone tone){
+        String[] options=tone.protectedSound()?new String[]{t(R.string.rename)}:new String[]{t(R.string.rename),t(R.string.delete)};
+        toneMoreDialog=new AlertDialog.Builder(this).setTitle(tone.title()).setItems(options,(d,i)->{if(i==0)renameTone(tone);else deleteTone(tone);}).setNegativeButton(R.string.cancel,null).create();toneMoreDialog.show();
     }
     private void chooseReuse(ToneStore.SavedTone tone){
         String[] options={t(R.string.calls),t(R.string.notifications),t(R.string.alarms)};
         new AlertDialog.Builder(this).setTitle(R.string.reuse_title).setItems(options,(d,which)->requestPermission(new PermissionFlow.Request(false,categories[which],null,tone.key()))).setNegativeButton(R.string.cancel,null).show();
     }
     private void reuseTone(String key,int category){
-        stopPlayback(null);JobControl job=begin(R.string.reuse_loading);if(job==null)return;
+        stopPlayback(null);JobControl job=begin(R.string.reuse_loading);if(job==null)return;supportBackground(job,R.string.reuse_loading);
         WORKER.execute(()->{try{Uri uri=ToneStore.reuse(getApplicationContext(),key,category,job);String title=ToneStore.title(getApplicationContext(),uri);
             runOnUiThread(()->{if(destroyed||active!=job)return;successFromEditor=false;showSuccess(uri,category,title);finish(job,"");});
         }catch(Exception e){fail(job,e,R.string.error_saved);}});
@@ -973,13 +1062,13 @@ public final class MainActivity extends Activity {
     }
     private void openSoundSettings(){try{startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){problem(e.getMessage(),R.string.error_permission);}}
     @Override protected void onResume(){
-        super.onResume();foreground=true;if(pendingPermission!=null&&permissionPaused)permissionReturned=true;
+        super.onResume();foreground=true;refreshFreshness();if(TaskService.canNotify(this)&&notifyReady!=null)notifyReady.setVisibility(View.GONE);if(pendingPermission!=null&&permissionPaused)permissionReturned=true;
         ui.post(()->{maybeResumePermission();resumeLinkAndDrain();});
     }
     @Override protected void onPause(){foreground=false;if(pendingPermission!=null)permissionPaused=true;super.onPause();}
     @Override protected void onStop(){stopPlayback(null);saveSession(false);super.onStop();}
     @Override protected void onDestroy(){
-        destroyed=true;if(historyDialog!=null)historyDialog.dismiss();if(linkDialog!=null)linkDialog.dismiss();cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
+        destroyed=true;if(offerNotification!=null)ui.removeCallbacks(offerNotification);if(backgroundJob&&active!=null)TaskService.finish(this,active,"",false);if(moreDialog!=null)moreDialog.dismiss();if(historyDialog!=null)historyDialog.dismiss();if(durationDialog!=null)durationDialog.dismiss();if(settingsMoreDialog!=null)settingsMoreDialog.dismiss();if(toneMoreDialog!=null)toneMoreDialog.dismiss();if(linkDialog!=null)linkDialog.dismiss();cancelAnalysis();stopPlayback(null);if(active!=null)active.cancel("Activity closed.");
         if(!busy)invalidateCache();if(timeout!=null)ui.removeCallbacks(timeout);shares.clear();super.onDestroy();
     }
 }

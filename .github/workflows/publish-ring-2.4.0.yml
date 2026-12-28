@@ -1,0 +1,227 @@
+name: Publish Ring 2.4.0 tested APKs
+# Validate the actual application confirmation window in instrumentation.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-ring-2.4.0.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Android SDK
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+          cache-provider: basic
+      - name: Test source and compile emulator APKs
+        run: |
+          bash tests/test.sh
+          gradle --no-daemon -PringAbi=x86_64 :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          du -h app/build/outputs/apk/debug/app-debug.apk
+      - name: Install Android emulator image
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools="$sdk/cmdline-tools/latest/bin"
+          if [ ! -x "$tools/sdkmanager" ]; then
+            tools="$(dirname "$(find "$sdk/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)")"
+          fi
+          test -x "$tools/sdkmanager"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$tools/sdkmanager" --sdk_root="$sdk" "platform-tools" "emulator" "system-images;android-${{ matrix.api }};google_apis;x86_64"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/ring-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$tools/avdmanager" create avd --force -n ring-ci -k "system-images;android-${{ matrix.api }};google_apis;x86_64" --path "$ANDROID_AVD_HOME/ring-ci.avd"
+          test -f "$ANDROID_AVD_HOME/ring-ci.ini"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx ring-ci
+          sudo chmod 666 /dev/kvm
+      - name: Run Android instrumentation tests
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd ring-ci -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/ring-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true; kill "$emulator_pid" 2>/dev/null || true; tail -50 /tmp/ring-emulator.log' EXIT
+          # Fail promptly if the emulator exits rather than waiting five minutes for adb.
+          for i in $(seq 1 150); do
+            kill -0 "$emulator_pid"
+            if adb get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          adb get-state | grep -qx device
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions app/build/outputs/apk/debug/app-debug.apk | grep -F android.permission.WRITE_SETTINGS
+          if [ "${{ matrix.api }}" -ge 33 ]; then adb shell pm grant company.sala.ring android.permission.POST_NOTIFICATIONS; fi
+          adb shell appops set --uid company.sala.ring WRITE_SETTINGS allow
+          adb shell appops set company.sala.ring WRITE_SETTINGS allow
+          adb shell appops get --uid company.sala.ring WRITE_SETTINGS
+          adb shell appops get company.sala.ring WRITE_SETTINGS
+          set +e
+          timeout 300 adb shell am instrument -w company.sala.ring.test/company.sala.ring.RingInstrumentation | tee instrument-results.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          mkdir -p ux-captures
+          adb shell run-as company.sala.ring ls files/ux-audit | tr -d '\r' | while read -r name; do
+            case "$name" in *.png) adb exec-out run-as company.sala.ring cat "files/ux-audit/$name" > "ux-captures/$name";; esac
+          done || true
+          test "$rc" = 0
+          grep -q 'RING_TESTS=PASS' instrument-results.txt
+          grep -q 'UX_SPECS=PASS' instrument-results.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Ring-2.4.0-Android-${{ matrix.api }}-QA
+          path: |
+            instrument-results.txt
+            ux-captures/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+  build:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+      suffix: ${{ steps.package.outputs.suffix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+          cache-provider: basic
+      - name: Ensure SDK tools
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Package verified APKs with owner signing when configured
+        id: package
+        env:
+          RING_KEYSTORE_BASE64: ${{ secrets.RING_KEYSTORE_BASE64 }}
+          RING_KEYSTORE_PASSWORD: ${{ secrets.RING_KEYSTORE_PASSWORD }}
+          RING_KEY_ALIAS: ${{ secrets.RING_KEY_ALIAS }}
+          RING_KEY_PASSWORD: ${{ secrets.RING_KEY_PASSWORD }}
+          RING_CERT_SHA256: ${{ vars.RING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          version=2.4.0
+          mkdir -p release
+          suffix=-test; variant=Debug; dir=debug
+          if [[ -n "$RING_KEYSTORE_BASE64$RING_KEYSTORE_PASSWORD$RING_KEY_ALIAS$RING_KEY_PASSWORD$RING_CERT_SHA256" ]]; then
+            : "${RING_KEYSTORE_BASE64:?Missing owner keystore secret}"
+            : "${RING_KEYSTORE_PASSWORD:?Missing owner keystore password}"
+            : "${RING_KEY_ALIAS:?Missing owner key alias}"
+            : "${RING_KEY_PASSWORD:?Missing owner key password}"
+            : "${RING_CERT_SHA256:?Set owner signing certificate SHA-256 fingerprint}"
+            export RING_KEYSTORE_PATH="$RUNNER_TEMP/ring-signing.jks"
+            umask 077
+            trap 'rm -f "$RING_KEYSTORE_PATH"' EXIT
+            printf '%s' "$RING_KEYSTORE_BASE64" | base64 --decode > "$RING_KEYSTORE_PATH"
+            suffix=; variant=Release; dir=release
+          else
+            echo '::notice::No persistent owner signing key configured. Publishing clearly labeled test APKs only.'
+          fi
+          echo "tag=v$version$suffix" >> "$GITHUB_OUTPUT"
+          echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
+          gradle --no-daemon -PringAbi=arm64-v8a ":app:assemble$variant"
+          cp "app/build/outputs/apk/$dir/app-$dir.apk" "release/Ring-$version$suffix.apk"
+          gradle --no-daemon ":app:assemble$variant"
+          cp "app/build/outputs/apk/$dir/app-$dir.apk" "release/Ring-$version-universal$suffix.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in release/*.apk; do
+            "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/ring-cert.txt"
+            if [[ "$dir" = release ]]; then
+              actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/ring-cert.txt" | tr '[:upper:]' '[:lower:]')"
+              expected="$(printf '%s' "$RING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+              test "$actual" = "$expected"
+            fi
+            badging="$("$tools/aapt" dump badging "$apk")"
+            grep -F "package: name='company.sala.ring'" <<< "$badging"
+            grep -F "versionName='2.4.0'" <<< "$badging"
+            grep -F "versionCode='12'" <<< "$badging"
+            grep -F "'arm64-v8a'" <<< "$badging"
+          done
+          git archive --format=tar.gz --prefix=Ring-2.4.0/ -o release/Ring-2.4.0-source.tar.gz HEAD
+          cp LICENSE release/LICENSE.txt
+          cp THIRD_PARTY_NOTICES.md release/THIRD_PARTY_NOTICES.md
+          (cd release; for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done)
+          ls -lh release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Ring-2.4.0-tested-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Ring-2.4.0-tested-release
+          path: release
+      - name: Publish only after both Android tests and APK signature checks pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+          TAG: ${{ needs.build.outputs.tag }}
+          SUFFIX: ${{ needs.build.outputs.suffix }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          (cd release; sha256sum -c "Ring-2.4.0$SUFFIX.apk.sha256"; sha256sum -c "Ring-2.4.0-universal$SUFFIX.apk.sha256")
+          test -s release/Ring-2.4.0-source.tar.gz
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo 'A release already exists. Refusing to overwrite it.'; exit 1
+          fi
+          prerelease=()
+          if [[ "$SUFFIX" = -test ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" release/* --repo "$REPO" --target "$SOURCE_SHA" "${prerelease[@]}" --title "Ring 2.4.0$SUFFIX" --notes-file - <<'NOTES'
+          Ring 2.4.0: immediate system-respecting haptics, optional button sounds, dismissible quick-start and update notes, locally rotating tips, native sound and duration selectors, secondary-action menus, search/library loading placeholders and foreground processing with optional Android completion notifications. User-started imports and saves can continue when switching apps; force-stopping or destroying Ring does not resume incomplete work. Verified with synthetic local audio on Android 10 and 15 emulators. Use only permitted original or public-domain audio; actual permitted remote imports and physical phones are not independently verified.
+
+          The test APK is debug-signed; if Android rejects an upgrade due to key mismatch, uninstalling the old test version may lose its private editing session. Owner-signed builds use the configured persistent key and verified certificate fingerprint.
+          NOTES

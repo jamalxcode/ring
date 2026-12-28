@@ -11,6 +11,16 @@ and set it as a phone ringtone, notification or alarm. Ring converts audio on
 the device, without a Ring account, Ring advertising or a conversion service. The embedded
 YouTube website may display its own content and consent prompts.
 
+## Upcoming 2.4 usability update
+
+The next tested version introduces a more focused Home, native search suggestions,
+a native duration chooser, compressed secondary-action menus, system-respecting
+haptic feedback, optional button sounds, dismissible onboarding and release notes,
+locally rotating tips, shaped loading placeholders, and background completion alerts.
+See the [screen-by-screen UX acceptance review](UX_ACCEPTANCE.md). The download link
+at the top remains the most recent verified APK until the new release passes its
+Android tests.
+
 ## Make a ringtone
 1. On Home, search YouTube, choose a file from your phone or cloud storage, or paste a permitted link. The main choices stay above search history. Up to three recent or matching searches appear below them; open **Search history** for all 20 or to clear the list. You can also use the keyboard search key. Search opens the official mobile YouTube site in Ring; tap a permitted video and confirm, or use **More** for the browser fallback. If Ring cannot open the results, retry or choose a saved file. Explicit searches connect to YouTube; history is local and no API key is needed.
 2. Ring opens the editor with the previous editing copy preserved until a new import succeeds. A cold launch starts on Home with **Continue last clip**. Choose **Calls**, **Notifications** or **Alarms** at the top of the editor. Ringtone and alarm presets are 15, 30 and 60 seconds; notification presets are 1, 3, 5 and 10 seconds. Only duration choices that fit the file are shown, or use the whole short clip. The editor retains your manually chosen clip length when changing category.

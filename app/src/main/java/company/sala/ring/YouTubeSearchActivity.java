@@ -35,6 +35,9 @@ public final class YouTubeSearchActivity extends Activity {
     private Button select,retry,fallback;
     private TextView guidance;
     private ProgressBar loading;
+    private SkeletonView skeleton;
+    private android.widget.FrameLayout resultsFrame;
+    private Runnable loadingDescription;
     private Uri searchUri;
     private String selected;
     private boolean closing,error;
@@ -74,16 +77,20 @@ public final class YouTubeSearchActivity extends Activity {
         retry=button(R.string.search_retry,()->loadSearch(null));retry.setVisibility(View.GONE);shell.addView(retry,new LinearLayout.LayoutParams(-1,-2));
         shell.addView(fallback,new LinearLayout.LayoutParams(-1,-2));
         loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setMax(100);shell.addView(loading,new LinearLayout.LayoutParams(-1,Math.max(2,pad/2)));
+        resultsFrame=new android.widget.FrameLayout(this);shell.addView(resultsFrame,new LinearLayout.LayoutParams(-1,0,1));
+        skeleton=new SkeletonView(this,true);resultsFrame.addView(skeleton,new android.widget.FrameLayout.LayoutParams(-1,-1));
         setContentView(shell);loadSearch(state==null?null:state.getBundle("ring-web-state"));
     }
     private Button button(int label,Runnable action){
-        Button b=new Button(this);b.setAllCaps(false);b.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));b.setText(label);b.setOnClickListener(v->action.run());return b;
+        Button b=new Button(this);b.setAllCaps(false);b.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));b.setText(label);UxFeedback.configure(b);b.setOnClickListener(v->{UxFeedback.tap(v);action.run();});return b;
     }
     private boolean current(WebView view){return !closing&&web==view;}
-    private void stopTimeout(){if(loadTimeout!=null)ui.removeCallbacks(loadTimeout);loadTimeout=null;}
+    private void stopTimeout(){if(loadTimeout!=null)ui.removeCallbacks(loadTimeout);loadTimeout=null;if(loadingDescription!=null)ui.removeCallbacks(loadingDescription);loadingDescription=null;}
     private void beginLoad(){
         stopTimeout();error=false;selected=null;select.setVisibility(View.GONE);retry.setVisibility(View.GONE);fallback.setVisibility(View.GONE);
-        guidance.setText(R.string.search_pick_hint);loading.setProgress(0);loading.setVisibility(View.VISIBLE);
+        guidance.setText(R.string.search_loading);loading.setProgress(0);loading.setVisibility(View.VISIBLE);skeleton.setVisibility(View.VISIBLE);skeleton.bringToFront();
+        if(web!=null)web.setVisibility(View.INVISIBLE);
+        loadingDescription=()->{if(!closing&&!error&&skeleton.isShown())guidance.setText(R.string.search_loading_long);};ui.postDelayed(loadingDescription,2000);
         loadTimeout=()->{if(!closing&&web!=null&&!error){web.stopLoading();showError(R.string.search_web_timeout);}};
         ui.postDelayed(loadTimeout,LOAD_TIMEOUT);
     }
@@ -91,7 +98,7 @@ public final class YouTubeSearchActivity extends Activity {
         if(closing)return;
         disposeWeb();beginLoad();
         try{
-            web=new WebView(this);shell.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+            web=new WebView(this);resultsFrame.addView(web,0,new android.widget.FrameLayout.LayoutParams(-1,-1));web.setVisibility(View.INVISIBLE);skeleton.bringToFront();
             WebSettings settings=web.getSettings();
             settings.setJavaScriptEnabled(true); // official website requires JS, without any native bridge
             settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
@@ -101,8 +108,7 @@ public final class YouTubeSearchActivity extends Activity {
             web.setWebChromeClient(new WebChromeClient(){
                 @Override public void onProgressChanged(WebView view,int value){
                     if(!current(view)||error)return;
-                    loading.setProgress(value);loading.setVisibility(value>=100?View.GONE:View.VISIBLE);
-                    if(value>=100)stopTimeout();
+                    loading.setProgress(value);
                 }
                 @Override public void onPermissionRequest(PermissionRequest request){request.deny();}
                 @Override public void onGeolocationPermissionsShowPrompt(String origin,android.webkit.GeolocationPermissions.Callback callback){callback.invoke(origin,false,false);}
@@ -129,12 +135,12 @@ public final class YouTubeSearchActivity extends Activity {
                 }
                 @Override public void onPageCommitVisible(WebView view,String url){
                     if(current(view)&&!error&&java.util.Objects.equals(url,view.getUrl())){
-                        stopTimeout();loading.setVisibility(View.GONE);updateSelected(url);
+                        revealResults();updateSelected(url);
                     }
                 }
                 @Override public void onPageFinished(WebView view,String url){
                     if(current(view)&&!error&&java.util.Objects.equals(url,view.getUrl())){
-                        stopTimeout();loading.setVisibility(View.GONE);updateSelected(url);
+                        revealResults();updateSelected(url);
                     }
                 }
                 @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError why){
@@ -154,18 +160,19 @@ public final class YouTubeSearchActivity extends Activity {
                 }
             });
             if(state==null||web.restoreState(state)==null||!SearchNavigation.allowed(web.getUrl()))web.loadUrl(searchUri.toString());
-            else updateSelected(web.getUrl());
+            else{revealResults();updateSelected(web.getUrl());}
         }catch(RuntimeException e){disposeWeb();showError(R.string.search_web_error);}
     }
+    private void revealResults(){stopTimeout();loading.setVisibility(View.GONE);skeleton.setVisibility(View.GONE);if(web!=null)web.setVisibility(View.VISIBLE);}
     private void updateSelected(String url){
         selected=SearchNavigation.selected(url);
-        select.setVisibility(selected==null?View.GONE:View.VISIBLE);
-        guidance.setText(selected==null?R.string.search_pick_hint:R.string.search_selected_hint);
+        select.setVisibility(selected==null||skeleton.isShown()?View.GONE:View.VISIBLE);
+        if(!skeleton.isShown())guidance.setText(selected==null?R.string.search_pick_hint:R.string.search_selected_hint);
     }
     private void showError(int message){
         if(closing)return;error=true;stopTimeout();selected=null;
         if(web!=null){web.stopLoading();web.setVisibility(View.GONE);}
-        select.setVisibility(View.GONE);retry.setVisibility(View.VISIBLE);fallback.setVisibility(View.VISIBLE);loading.setVisibility(View.GONE);guidance.setText(message);
+        select.setVisibility(View.GONE);retry.setVisibility(View.VISIBLE);fallback.setVisibility(View.VISIBLE);loading.setVisibility(View.GONE);skeleton.setVisibility(View.GONE);guidance.setText(message);
     }
     private void selectVideo(String url){
         String canonical=SearchNavigation.selected(url);

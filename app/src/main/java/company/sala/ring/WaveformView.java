@@ -19,9 +19,10 @@ final class WaveformView extends View {
     private long duration=1,start,selected=1,playhead=-1,viewStart,viewLength=1;
     private Listener listener;
     private int mode;private long initialStart,initialLength;private float initialX;
-    private boolean moved;
+    private boolean moved,loading;
     WaveformView(Context c){super(c);setFocusable(true);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setLayoutDirection(LAYOUT_DIRECTION_LTR);}
     void setListener(Listener l){listener=l;}
+    void setLoading(boolean value){loading=value;invalidate();}
     void setData(long duration,double[] data){
         this.duration=Math.max(1,duration);peaks=data==null?new double[0]:data.clone();viewStart=0;viewLength=this.duration;invalidate();
     }
@@ -50,7 +51,10 @@ final class WaveformView extends View {
         float a=x(start),b=x(start+selected);
         p.setColor(0x55AFA2FF);c.drawRect(a,top,b,bottom,p);
         p.setStrokeWidth(dp(1));p.setColor(0x66D9D4F5);c.drawLine(left,mid,right,mid,p);
-        if(peaks.length>0){
+        if(loading){
+            p.setColor(Color.rgb(80,80,96));
+            for(float xx=left+dp(8);xx<right-dp(8);xx+=dp(13))c.drawRoundRect(xx,top+dp(14),xx+dp(7),bottom-dp(14),dp(3),dp(3),p);
+        }else if(peaks.length>0){
             float binWidth=(right-left)*duration/(float)(viewLength*peaks.length);
             for(int i=0;i<peaks.length;i++){
                 float xx=x(Math.round((i+0.5)*duration/peaks.length));if(xx<left||xx>right)continue;

@@ -126,7 +126,9 @@ public final class RingInstrumentation extends Instrumentation {
                 // Verify the empty home, link import disclosure and library.
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
-                awaitText(a,"Choose a song or video to get started.");capture("01-home");
+                awaitText(a,"Choose a song or video to get started.");
+                runOnMainSync(()->{check(visibleText(a,c.getString(R.string.onboard_steps))||visibleText(a,c.getString(R.string.whats_new)),"Nonblocking introductory note");check(visibleText(a,"Search YouTube"),"Primary action remains available next to note");findText(a.getWindow().getDecorView(),"Dismiss").performClick();check(!visibleText(a,"Dismiss"),"Dismiss note without blocking");});
+                check(UxFeedback.prefs(c).getBoolean("onboardingDone",false),"Dismiss persisted");capture("01-home");
                 // Intercept the internal activity. Do not fetch any external media.
                 Uri searchUri=YouTubeSearchActivity.searchUri("a & b");
                 check("m.youtube.com".equals(searchUri.getHost())&&"a & b".equals(searchUri.getQueryParameter("search_query")),"Search URL encoding");
@@ -142,23 +144,26 @@ public final class RingInstrumentation extends Instrumentation {
                     waitForIdleSync();
                     check(searchMonitor.getHits()==1,"Search opens Ring search activity");
                     runOnMainSync(()->{
-                        android.widget.EditText query=findInput(a.getWindow().getDecorView(),"Song or artist");
-                        query.setText("");
-                        check(visibleText(a,"Recent searches")&&visibleText(a,"Original Piano"),"Recent query visible");
-                        findText(a.getWindow().getDecorView(),"Original Piano").performClick();
+                        android.widget.AutoCompleteTextView query=(android.widget.AutoCompleteTextView)findInput(a.getWindow().getDecorView(),"Song or artist");
+                        check(query!=null,"Native autocomplete search field");
+                        query.setText("Pia");
+                        ((android.widget.Filterable)query.getAdapter()).getFilter().filter("Pia");
                     });
+                    Thread.sleep(700);waitForIdleSync();
+                    runOnMainSync(()->{
+                        android.widget.AutoCompleteTextView query=(android.widget.AutoCompleteTextView)findInput(a.getWindow().getDecorView(),"Song or artist");
+                        check(query.getAdapter().getCount()==1&&"Original Piano".equals(query.getAdapter().getItem(0)),"Matching history suggestion via native adapter");
+                        query.setText("");
+                    });
+                    openHomeMore(a,1);
+                    android.app.AlertDialog history=awaitDialog(a,"historyDialog",c.getString(R.string.search_recent));
+                    runOnMainSync(()->{check(history.getListView().getCount()==1,"History accessible via More");history.getListView().performItemClick(history.getListView().getChildAt(0),0,0);});
                     waitForIdleSync();
                     check(searchMonitor.getHits()==2,"Recent query opens search");
-                    runOnMainSync(()->{
-                        android.widget.EditText query=findInput(a.getWindow().getDecorView(),"Song or artist");
-                        query.setText("Pia");
-                        check(visibleText(a,"Suggestions from your searches")&&visibleText(a,"Original Piano"),"Instant history suggestion");
-                        query.setText("Does not match");check(!visibleText(a,"Original Piano"),"No unrelated fallback suggestions");
-                        query.setText("");findText(a.getWindow().getDecorView(),"Search history").performClick();
-                    });
-                    android.app.AlertDialog history=awaitDialog(a,"historyDialog",c.getString(R.string.search_recent));
-                    runOnMainSync(()->history.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick());waitForIdleSync();
-                    runOnMainSync(()->check(!visibleText(a,"Original Piano"),"History cleared from separate dialog"));
+                    openHomeMore(a,1);
+                    android.app.AlertDialog clear=awaitDialog(a,"historyDialog",c.getString(R.string.search_recent));
+                    runOnMainSync(()->clear.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick());waitForIdleSync();
+                    check(SearchHistory.decode(c.getSharedPreferences("ring-search",Context.MODE_PRIVATE).getString("recent","")).isEmpty(),"History cleared");
                 }finally{removeMonitor(searchMonitor);}
                 // A synthetic result exercises the actual result/confirmation path. No network request.
                 ActivityMonitor selectedMonitor=addMonitor(YouTubeSearchActivity.class.getName(),
@@ -173,7 +178,7 @@ public final class RingInstrumentation extends Instrumentation {
                     runOnMainSync(()->confirmation.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());waitForIdleSync();
                     runOnMainSync(()->{
                         check(visibleText(a,"Continue"),"Cancelled confirmation leaves link available");
-                        check(visibleText(a,"Recent searches")&&visibleText(a,"Test selection"),"Recent queries available immediately");
+                        check(SearchHistory.decode(c.getSharedPreferences("ring-search",Context.MODE_PRIVATE).getString("recent","")).contains("Test selection"),"Recent queries saved immediately");
                         findText(a.getWindow().getDecorView(),"Hide link").performClick();
                     });
                 }finally{removeMonitor(selectedMonitor);}
@@ -183,8 +188,8 @@ public final class RingInstrumentation extends Instrumentation {
                     findText(a.getWindow().getDecorView(),"Paste a link").performClick();
                     check(visibleText(a,"Continue"),"Link controls expand");
                     findText(a.getWindow().getDecorView(),"Hide link").performClick();
-                    findText(a.getWindow().getDecorView(),"My Ringtones").performClick();
                 });
+                openHomeMore(a,0);
                 awaitText(a,"No saved ringtones yet. Create one to see it here.");
                 runOnMainSync(a::finish);waitForIdleSync();
 
@@ -193,7 +198,7 @@ public final class RingInstrumentation extends Instrumentation {
                 Activity repaired=startActivitySync(launch);waitForIdleSync();
                 awaitText(repaired,c.getString(R.string.session_invalid));
                 check(sessions.load()==null&&!corrupt.exists(),"Corrupt session removed without blocking startup");
-                runOnMainSync(()->check(visibleText(repaired,"Test selection"),"Recent search survived relaunch"));
+                check(SearchHistory.decode(c.getSharedPreferences("ring-search",Context.MODE_PRIVATE).getString("recent","")).contains("Test selection"),"Recent search survived relaunch");
                 // Deliver a locally generated audio file through the Android picker result.
                 android.content.ContentValues media=new android.content.ContentValues();
                 media.put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME,"RingTestFixture.wav");
@@ -240,10 +245,22 @@ public final class RingInstrumentation extends Instrumentation {
                     WaveformView wave=findWave(restored.getWindow().getDecorView());check(wave!=null,"Interactive waveform found");
                     Bundle progress=new Bundle();progress.putFloat(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,2f);
                     check(wave.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(),progress),"Accessible waveform adjustment");
-                    check(visibleText(restored,"Whole clip"),"Short calls clip has a usable preset");
-                    chooseCategory(restored,1,"Notifications");check(visibleText(restored,"Set notification"),"Category selection updates primary action");
-                    check(visibleText(restored,"1 sec")&&visibleText(restored,"3 sec")&&!visibleText(restored,"15 sec"),"Short notification durations offered");
-                    chooseCategory(restored,0,"Calls");
+                    check(!visibleText(restored,"Listen to original"),"Secondary options hidden in simple editor");
+                    clickField(restored,"durationChoice");
+                });
+                android.app.AlertDialog calls=awaitDialog(restored,"durationDialog",c.getString(R.string.duration));
+                runOnMainSync(()->{
+                    check("Whole clip".equals(calls.getListView().getAdapter().getItem(0)),"Short calls clip preset");
+                    calls.dismiss();chooseCategory(restored,1,"Notifications");
+                    check(visibleText(restored,"Set notification"),"Category selection updates primary action");
+                    clickField(restored,"durationChoice");
+                });
+                android.app.AlertDialog durations=awaitDialog(restored,"durationDialog",c.getString(R.string.duration));capture("09-notification-presets");
+                runOnMainSync(()->{
+                    java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+                    for(int i=0;i<durations.getListView().getCount();i++)labels.add(String.valueOf(durations.getListView().getAdapter().getItem(i)));
+                    check(labels.contains("1 sec")&&labels.contains("3 sec")&&!labels.contains("15 sec"),"Contextual notification presets");
+                    durations.dismiss();chooseCategory(restored,0,"Calls");
                     findText(restored.getWindow().getDecorView(),"Set ringtone").performClick();
                 });
                 awaitText(restored,"Your sound is ready!");capture("03-success");
@@ -257,12 +274,14 @@ public final class RingInstrumentation extends Instrumentation {
                 awaitText(restored,"Your sound is ready!");
                 runOnMainSync(()->findText(restored.getWindow().getDecorView(),"Undo change").performClick());
                 awaitText(restored,"Your previous sound has been restored.");
-                runOnMainSync(()->findText(restored.getWindow().getDecorView(),"My Ringtones").performClick());
+                openHomeMore(restored,0);
                 awaitText(restored,"Saved sounds: 1");capture("04-library");
                 runOnMainSync(()->{
-                    check(visibleText(restored,"Use again")&&visibleText(restored,"Rename")&&visibleText(restored,"Delete"),"Library actions visible");
-                    restored.finish();
+                    check(visibleText(restored,"Use again")&&visibleText(restored,"More")&&!visibleText(restored,"Delete"),"Library secondary actions collapsed");
+                    findText(restored.getWindow().getDecorView(),"More").performClick();
                 });
+                android.app.AlertDialog toneMenu=awaitDialog(restored,"toneMoreDialog",null);
+                runOnMainSync(()->{check(toneMenu.getListView().getCount()>=1,"Tone More menu available");toneMenu.dismiss();restored.finish();});
                 waitForIdleSync();sessions.clear();
                 for(ToneStore.SavedTone tone:ToneStore.list(c,new JobControl(30000)))if(!tone.protectedSound())ToneStore.delete(c,tone.key(),new JobControl(30000));
                 // Full history must not displace primary source choices or appear without matching query.
@@ -270,18 +289,29 @@ public final class RingInstrumentation extends Instrumentation {
                 c.getSharedPreferences("ring-search",Context.MODE_PRIVATE).edit().putString("recent",String.join("\n",seeded)).commit();
                 Activity historyHome=startActivitySync(launch);awaitText(historyHome,"Choose a song or video to get started.");
                 runOnMainSync(()->{
-                    check(visibleText(historyHome,"Local QA recording 1")&&visibleText(historyHome,"Local QA recording 3")&&!visibleText(historyHome,"Local QA recording 4"),"Home limits history to three entries");
-                    for(String title:new String[]{"Search YouTube","Choose a song or video","Paste a link","My Ringtones"}){
+                    check(!visibleText(historyHome,"Local QA recording 1"),"History no longer expands default home");
+                    for(String title:new String[]{"Search YouTube","Choose a song or video","Paste a link","More"}){
                         android.view.View v=findText(historyHome.getWindow().getDecorView(),title);android.graphics.Rect rect=new android.graphics.Rect();
                         check(v!=null&&v.getGlobalVisibleRect(rect)&&rect.height()>=v.getHeight()/2,"Primary choice remains on screen: "+title);
                     }
                 });capture("05-full-history-home");
-                runOnMainSync(()->findText(historyHome.getWindow().getDecorView(),"Search history").performClick());
+                openHomeMore(historyHome,1);
                 android.app.AlertDialog full=awaitDialog(historyHome,"historyDialog",c.getString(R.string.search_recent));
                 runOnMainSync(()->check(full.getListView().getCount()==20,"All twenty searches in separate dialog"));capture("06-history-dialog");
-                runOnMainSync(()->full.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());
-                runOnMainSync(()->findText(historyHome.getWindow().getDecorView(),"Settings & help").performClick());
-                runOnMainSync(()->findText(historyHome.getWindow().getDecorView(),"Review saved sounds").performClick());
+                runOnMainSync(()->full.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());waitForIdleSync();
+                openHomeMore(historyHome,2);
+                runOnMainSync(()->{
+                    android.widget.CheckBox sound=(android.widget.CheckBox)findText(historyHome.getWindow().getDecorView(),c.getString(R.string.button_sounds));
+                    check(sound!=null&&!sound.isChecked(),"Button sounds off by default");
+                    sound.performClick();check(UxFeedback.prefs(c).getBoolean("buttonSounds",false),"Sound option persisted");
+                    android.view.View more=findText(historyHome.getWindow().getDecorView(),c.getString(R.string.settings_more));
+                    check(more.isSoundEffectsEnabled(),"Enabled button sounds applied to controls");
+                    sound.performClick();check(!more.isSoundEffectsEnabled(),"Muted button sounds applied");
+                    check(visibleText(historyHome,c.getString(R.string.background_alerts)),"Alert opt-in available");
+                });capture("10-settings");
+                runOnMainSync(()->findText(historyHome.getWindow().getDecorView(),c.getString(R.string.settings_more)).performClick());
+                android.app.AlertDialog help=awaitDialog(historyHome,"settingsMoreDialog",c.getString(R.string.settings_more));
+                runOnMainSync(()->help.getListView().performItemClick(help.getListView().getChildAt(0),0,0));
                 awaitText(historyHome,c.getString(R.string.library_empty)+"\n\n"+c.getString(R.string.review_warning));capture("07-review-sounds");
                 runOnMainSync(historyHome::finish);waitForIdleSync();
                 File landscapeSource=sessions.create();Files.copy(src.toPath(),landscapeSource.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
@@ -295,6 +325,36 @@ public final class RingInstrumentation extends Instrumentation {
                     check(visibleText(landscape,"Set notification"),"Landscape keeps the selected sound type");
                 });capture("08-landscape-waveform");
                 runOnMainSync(()->landscape.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));Thread.sleep(900);runOnMainSync(landscape::finish);waitForIdleSync();sessions.clear();
+
+                // The system notification and service lifetime are tested with a synthetic bounded task:
+                // no remote audio, no protected media and no reliance on a network connection.
+                Activity background=startActivitySync(launch);awaitText(background,c.getString(R.string.ready_home));
+                Object token=new Object();android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);
+                check(TaskService.canNotify(c),"Notification permission granted by QA workflow");
+                runOnMainSync(()->check(TaskService.begin(c,token,c.getString(R.string.copying_audio)),"User-started foreground service allowed"));
+                awaitNotification(nm,TaskService.WORK_ID,true);
+                runOnMainSync(()->{TaskService.progress(c,token,c.getString(R.string.processing_audio),42);background.moveTaskToBack(true);});
+                Thread.sleep(1000);
+                runOnMainSync(()->TaskService.finish(c,token,c.getString(R.string.background_done),true));
+                awaitNotification(nm,TaskService.WORK_ID,false);awaitNotification(nm,TaskService.RESULT_ID,true);
+                nm.cancel(TaskService.RESULT_ID);
+                runOnMainSync(background::finish);waitForIdleSync();
+                // Search skeleton exists immediately; error state hides it and exposes retry.
+                Intent browse=new Intent(c,YouTubeSearchActivity.class).putExtra(YouTubeSearchActivity.QUERY,"local recording test").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                Activity search=startActivitySync(browse);
+                runOnMainSync(()->{
+                    try{
+                        java.lang.reflect.Method begin=YouTubeSearchActivity.class.getDeclaredMethod("beginLoad");begin.setAccessible(true);begin.invoke(search);
+                        android.view.View skeleton=(android.view.View)field(search,"skeleton");check(skeleton.isShown(),"Search result skeleton shown during wait");
+                    }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                });capture("11-search-loading");
+                runOnMainSync(()->{
+                    try{java.lang.reflect.Method error=YouTubeSearchActivity.class.getDeclaredMethod("showError",int.class);error.setAccessible(true);error.invoke(search,R.string.search_web_error);
+                        check(!((android.view.View)field(search,"skeleton")).isShown()&&visibleText(search,c.getString(R.string.search_retry)),"Search error hides skeleton and exposes retry");
+                    }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                });capture("12-search-error");
+                runOnMainSync(search::finish);waitForIdleSync();
+                results.putString("UX_SPECS","PASS");
             }finally{src.delete();out.delete();encoded.delete();}
             results.putString("RING_TESTS","PASS");
             finish(Activity.RESULT_OK,results);
@@ -302,6 +362,23 @@ public final class RingInstrumentation extends Instrumentation {
             results.putString("RING_TESTS","FAIL");results.putString("stack",android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED,results);
         }
+    }
+    private static Object field(Activity a,String name){
+        try{java.lang.reflect.Field f=a.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(a);}
+        catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    private static void clickField(Activity a,String name){((android.view.View)field(a,name)).performClick();}
+    private void openHomeMore(Activity a,int index)throws Exception{
+        runOnMainSync(()->clickField(a,"homeMore"));
+        android.app.AlertDialog menu=awaitDialog(a,"moreDialog",getTargetContext().getString(R.string.search_other_options));
+        runOnMainSync(()->menu.getListView().performItemClick(menu.getListView().getChildAt(index),index,index));waitForIdleSync();
+    }
+    private void awaitNotification(android.app.NotificationManager manager,int id,boolean expected)throws InterruptedException{
+        long deadline=android.os.SystemClock.elapsedRealtime()+8000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            boolean present=java.util.Arrays.stream(manager.getActiveNotifications()).anyMatch(n->n.getId()==id);
+            if(present==expected)return;Thread.sleep(100);
+        }throw new AssertionError("Notification "+id+" expected="+expected);
     }
     private static void chooseCategory(Activity a,int index,String label){
         android.view.View button=findText(a.getWindow().getDecorView(),label);
@@ -357,7 +434,7 @@ public final class RingInstrumentation extends Instrumentation {
             runOnMainSync(()->{
                 try{
                     android.app.AlertDialog d=(android.app.AlertDialog)field.get(activity);
-                    if(d!=null&&d.isShowing()&&findText(d.getWindow().getDecorView(),title)!=null)dialog[0]=d;
+                    if(d!=null&&d.isShowing()&&(title==null||findText(d.getWindow().getDecorView(),title)!=null))dialog[0]=d;
                 }catch(IllegalAccessException e){throw new AssertionError(e);}
             });
             if(dialog[0]!=null)return dialog[0];
