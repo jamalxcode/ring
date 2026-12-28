@@ -23,7 +23,7 @@ final class YouTubeImport {
         FFmpeg.getInstance().init(context.getApplicationContext());
     }
 
-    static String fromConfirmedLink(Context context, String input, File target, JobControl job) throws Exception {
+    static String fromConfirmedLink(Context context, String input, File target, JobControl job, java.util.function.BiConsumer<Integer,Integer> progressUpdate) throws Exception {
         String url = YouTubeLink.canonical(input);
         if (url == null) throw new IOException("Use a single HTTPS YouTube video link.");
         job.check();
@@ -71,7 +71,13 @@ final class YouTubeImport {
             job.setAbort(stop);
             job.check();
             watchdog.start();
-            var response = engine.execute(request, processId, (progress, eta, line) -> Unit.INSTANCE);
+            // Do not display raw downloader output (it may contain private URLs). Report measured download progress only.
+            int[] last={-2};boolean[] processing={false};progressUpdate.accept(0,-1);
+            var response = engine.execute(request, processId, (progress, eta, line) -> {
+                if(!processing[0]&&line!=null&&(line.startsWith("[ExtractAudio]")||line.startsWith("[Merger]"))){processing[0]=true;progressUpdate.accept(1,-1);}
+                if(!processing[0]&&progress>=0&&progress<=100){int pc=(int)Math.round(progress);if(pc>=last[0]+2||pc==100&&last[0]!=100){last[0]=pc;progressUpdate.accept(0,pc);}}
+                return Unit.INSTANCE;
+            });
             if (exceeded.get() != null) throw new IOException(exceeded.get());
             job.check();
             File audio = new File(work, "audio.mp3");

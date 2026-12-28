@@ -45,7 +45,7 @@ final class MediaImport {
         } catch(Exception e){return false;}
     }
 
-    static void fromUri(ContentResolver resolver,Uri uri,File target,JobControl job) throws IOException {
+    static void fromUri(ContentResolver resolver,Uri uri,File target,JobControl job,java.util.function.IntConsumer progress) throws IOException {
         if(!validContentUri(uri)) throw new IOException("Choose a media file through Android's file picker.");
         CancellationSignal signal=new CancellationSignal();
         job.setAbort(signal::cancel);
@@ -57,13 +57,13 @@ final class MediaImport {
                 job.setAbort(()->{try{in.close();}catch(IOException ignored){}});
                 long size=fd.getStatSize();
                 if(size>MAX_BYTES) throw new IOException("File is larger than 250 MiB.");
-                copy(in,target,job);
+                copy(in,target,job,size,progress);
             }
         } finally {job.clearAbort();}
     }
 
     /** Direct media from a user-controlled or public-domain source only. No stream extraction. */
-    static void fromDirectUrl(String text,File target,JobControl job) throws Exception {
+    static void fromDirectUrl(String text,File target,JobControl job,java.util.function.IntConsumer progress) throws Exception {
         URI uri=new URI(text);
         if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||
                 isYouTube(text)) throw new IOException("Use a direct HTTPS link to your own or public-domain media.");
@@ -83,13 +83,13 @@ final class MediaImport {
             if(connection.getContentLengthLong()>MAX_BYTES) throw new IOException("File is larger than 250 MiB.");
             try(InputStream in=connection.getInputStream()) {
                 job.setAbort(()->{connection.disconnect();try{in.close();}catch(IOException ignored){}});
-                copy(in,target,job);
+                copy(in,target,job,connection.getContentLengthLong(),progress);
             }
         } finally {job.clearAbort();connection.disconnect();}
     }
 
-    private static void copy(InputStream in,File target,JobControl job) throws IOException {
-        long total=0;
+    private static void copy(InputStream in,File target,JobControl job,long expected,java.util.function.IntConsumer progress) throws IOException {
+        long total=0;int last=-1;progress.accept(expected>0?0:-1);
         try(OutputStream out=new BufferedOutputStream(new FileOutputStream(target))) {
             byte[] bytes=new byte[65536];
             while(true) {
@@ -101,8 +101,10 @@ final class MediaImport {
                 total+=n;
                 if(total>MAX_BYTES) throw new IOException("File is larger than 250 MiB.");
                 out.write(bytes,0,n);
+                if(expected>0){int pc=(int)Math.min(99,total*100/expected);if(pc>=last+2){last=pc;progress.accept(pc);}}
             }
             if(total==0) throw new IOException("Media file is empty.");
+            if(expected>0)progress.accept(100);
         }
     }
 }

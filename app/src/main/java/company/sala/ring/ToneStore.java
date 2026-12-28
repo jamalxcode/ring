@@ -258,21 +258,4 @@ final class ToneStore {
         commit(p.edit().remove(previous(type)).remove(installed(type)));
     }
 
-    static synchronized int removeUnused(Context c,JobControl job)throws Exception{
-        recover(c);SharedPreferences p=prefs(c);
-        int removed=0;
-        for(Map.Entry<String,?> entry:p.getAll().entrySet()){
-            job.check();
-            if(!toneKey(entry.getKey())||!(entry.getValue() instanceof String))continue;
-            Uri uri=decode((String)entry.getValue());
-            if(uri==null||protectedUris(c,p).stream().anyMatch(x->same(c,x,uri)))continue;
-            // Do not touch active/default/undo tones. Only URIs recorded by Ring are managed.
-            try{
-                int count=c.getContentResolver().delete(uri,null,null);
-                if(count>0)removed++;
-                if(count>0||!readable(c,uri))commit(p.edit().remove(entry.getKey()).remove("label_"+uri));
-            }catch(SecurityException ignored){/* leave entry for manual removal */}
-        }
-        return removed;
-    }
 }

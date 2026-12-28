@@ -32,7 +32,7 @@ public final class YouTubeSearchActivity extends Activity {
     private static final long LOAD_TIMEOUT=30_000;
     private LinearLayout shell;
     private WebView web;
-    private Button select,retry;
+    private Button select,retry,fallback;
     private TextView guidance;
     private ProgressBar loading;
     private Uri searchUri;
@@ -64,21 +64,25 @@ public final class YouTubeSearchActivity extends Activity {
         Button back=button(R.string.search_back,this::back);bar.addView(back,new LinearLayout.LayoutParams(-2,-2));
         TextView title=new TextView(this);title.setText(R.string.search_results);title.setTextSize(18);title.setTextColor(Color.WHITE);
         bar.addView(title,bar.getOrientation()==LinearLayout.VERTICAL?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button(R.string.search_browser,this::openBrowser),new LinearLayout.LayoutParams(-2,-2));shell.addView(bar);
+        Button browser=button(R.string.search_browser,this::openBrowser);
+        bar.addView(button(R.string.search_other_options,()->new android.app.AlertDialog.Builder(this).setTitle(R.string.search_other_options).setItems(new String[]{getString(R.string.search_browser),getString(R.string.search_back_to_ring)},(dialog,i)->{if(i==0)openBrowser();else finish();}).setNegativeButton(R.string.cancel,null).show()),new LinearLayout.LayoutParams(-2,-2));shell.addView(bar);
+        // Keep Ring navigation distinct from the embedded site's own controls. Browser is a fallback, not the primary flow.
+        fallback=browser;fallback.setVisibility(View.GONE);
         guidance=new TextView(this);guidance.setTextColor(Color.WHITE);guidance.setTextSize(14);guidance.setPadding(pad,0,pad,pad);
         guidance.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);guidance.setText(R.string.search_pick_hint);shell.addView(guidance);
         select=button(R.string.search_use_video,()->selectVideo(selected));select.setVisibility(View.GONE);shell.addView(select,new LinearLayout.LayoutParams(-1,-2));
         retry=button(R.string.search_retry,()->loadSearch(null));retry.setVisibility(View.GONE);shell.addView(retry,new LinearLayout.LayoutParams(-1,-2));
+        shell.addView(fallback,new LinearLayout.LayoutParams(-1,-2));
         loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setMax(100);shell.addView(loading,new LinearLayout.LayoutParams(-1,Math.max(2,pad/2)));
         setContentView(shell);loadSearch(state==null?null:state.getBundle("ring-web-state"));
     }
     private Button button(int label,Runnable action){
-        Button b=new Button(this);b.setAllCaps(false);b.setText(label);b.setOnClickListener(v->action.run());return b;
+        Button b=new Button(this);b.setAllCaps(false);b.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));b.setText(label);b.setOnClickListener(v->action.run());return b;
     }
     private boolean current(WebView view){return !closing&&web==view;}
     private void stopTimeout(){if(loadTimeout!=null)ui.removeCallbacks(loadTimeout);loadTimeout=null;}
     private void beginLoad(){
-        stopTimeout();error=false;selected=null;select.setVisibility(View.GONE);retry.setVisibility(View.GONE);
+        stopTimeout();error=false;selected=null;select.setVisibility(View.GONE);retry.setVisibility(View.GONE);fallback.setVisibility(View.GONE);
         guidance.setText(R.string.search_pick_hint);loading.setProgress(0);loading.setVisibility(View.VISIBLE);
         loadTimeout=()->{if(!closing&&web!=null&&!error){web.stopLoading();showError(R.string.search_web_timeout);}};
         ui.postDelayed(loadTimeout,LOAD_TIMEOUT);
@@ -110,7 +114,7 @@ public final class YouTubeSearchActivity extends Activity {
                     if(!request.isForMainFrame())return false;
                     String url=request.getUrl().toString();
                     switch(SearchNavigation.decide(url,request.hasGesture())){
-                        case BLOCK -> {guidance.setText(R.string.search_external_hint);return true;}
+                        case BLOCK -> {guidance.setText(R.string.search_external_hint);fallback.setVisibility(View.VISIBLE);return true;}
                         case SELECT -> {selectVideo(SearchNavigation.selected(url));return true;}
                         default -> {return false;}
                     }
@@ -161,7 +165,7 @@ public final class YouTubeSearchActivity extends Activity {
     private void showError(int message){
         if(closing)return;error=true;stopTimeout();selected=null;
         if(web!=null){web.stopLoading();web.setVisibility(View.GONE);}
-        select.setVisibility(View.GONE);retry.setVisibility(View.VISIBLE);loading.setVisibility(View.GONE);guidance.setText(message);
+        select.setVisibility(View.GONE);retry.setVisibility(View.VISIBLE);fallback.setVisibility(View.VISIBLE);loading.setVisibility(View.GONE);guidance.setText(message);
     }
     private void selectVideo(String url){
         String canonical=SearchNavigation.selected(url);
