@@ -1,0 +1,34 @@
+# NewPipeExtractor: Ring compatibility experiment
+
+The owner requested evaluation of NewPipeExtractor as an alternative to the
+current embedded media engine. This branch is an isolated developer experiment,
+not a replacement release or a method to obtain media after provider refusal.
+
+## Candidate
+
+- NewPipeExtractor v0.27.2, GPL-3.0-or-later:
+  https://github.com/TeamNewPipe/NewPipeExtractor/tree/v0.27.2
+- Native Java/Kotlin library rather than a separate Python runtime.
+- The upstream published Maven package includes Kotlin 2.5.0 and Java-based
+  dependencies. The existing Ring AGP version is 8.8.2. Compatibility must
+  be measured rather than assumed.
+- Upstream requires core-library NIO desugaring below API 33. The experiment
+  pins the same desugar_jdk_libs_nio 2.1.5 version used by upstream's app.
+- No production import action is wired to this library. The stable release and
+  README download links remain unchanged. The existing engine stays intact.
+
+## Reproducible test
+
+The workflow on this branch builds the current Ring APK and an opt-in APK
+containing the candidate, measures the APK delta, verifies the original native
+payload, runs lint, and exercises local URL/ID parsing on API 29 and 35.
+The emulator's Wi-Fi/mobile data are disabled and the test rejects network
+usage on its thread. No external media or provider access is tested.
+The test does not implement stream resolution, access bypass or downloading.
+
+Only the opt-in evaluation build adds the library. No API key, account, 
+server, or additional app is configured. A successful result proves build
+and offline runtime compatibility only; it cannot establish that YouTube
+offers an authorized downloadable audio file for a particular video.
+
+Results: pending workflow; see the repository Actions run for actual status.

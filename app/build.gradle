@@ -12,6 +12,7 @@ def supportedAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86']
 def requestedAbi = providers.gradleProperty('ringAbi').orNull
 if (requestedAbi != null && !supportedAbis.contains(requestedAbi)) throw new GradleException('Unsupported Ring ABI')
 def selectedAbis = requestedAbi == null ? supportedAbis : [requestedAbi]
+def evaluateNewPipe = providers.gradleProperty('ringEvaluateNewPipe').orNull == 'true'
 
 android {
     namespace 'company.sala.ring'
@@ -23,7 +24,7 @@ android {
         targetSdk 35
         versionCode 14
         versionName '2.4.2'
-        testInstrumentationRunner 'company.sala.ring.RingInstrumentation'
+        testInstrumentationRunner (evaluateNewPipe ? 'company.sala.ring.NewPipeProbeInstrumentation' : 'company.sala.ring.RingInstrumentation')
         ndk { abiFilters(*selectedAbis) }
     }
     signingConfigs {
@@ -48,6 +49,7 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+        if (evaluateNewPipe) coreLibraryDesugaringEnabled true
     }
 }
 
@@ -56,6 +58,15 @@ android {
 // The FFmpeg dependency is deliberately removed: Android directly decodes the chosen audio.
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
+    if (evaluateNewPipe) {
+        // Evaluation only: no app import action calls NewPipe.
+        implementation 'com.github.teamnewpipe:NewPipeExtractor:v0.27.2'
+        coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+    }
+}
+
+if (evaluateNewPipe) {
+    android.sourceSets.androidTest.java.srcDir('src/newpipeEvaluationAndroidTest/java')
 }
 
 def pinnedVersion = '2026.12.12'
