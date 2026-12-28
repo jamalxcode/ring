@@ -1,3 +1,33 @@
+# Ring 2.4.2 audio import hotfix verification
+
+[Release](https://github.com/jamalxcode/ring/releases/tag/v2.4.2-test) · [Android 10/15 CI and APK verification](https://github.com/jamalxcode/ring/actions/runs/52221903481)
+
+## 2.4.2 import regression
+
+The owner reported a failure immediately after selecting a YouTube video.
+Inspection of the published 2.4.1 APK confirmed an old yt-dlp version (2025.11.12)
+and five FFmpeg-related ELF libraries with 4 KiB load-segment alignment.
+These are verified defects but the exact error on the owner's phone was not captured.
+The new build pins yt-dlp 2026.12.12 and removes the separate FFmpeg archive.
+Android's native decoder processes compatible direct audio-only files.
+
+| Check | Result |
+| --- | --- |
+| Java tests, builds, lint | Passed |
+| Android 10 / API 29 | IMPORT_ENGINE=PASS, RING_TESTS=PASS, UX_SPECS=PASS |
+| Android 15 / API 35 | IMPORT_ENGINE=PASS, RING_TESTS=PASS, UX_SPECS=PASS |
+| Actual embedded engine | Replaces deliberately stale cache, reports exact pinned version, imports synthetic loopback AAC byte-for-byte, returns the title/format, Android decodes and converts to WAV |
+| Failure classification | Provider access denied, missing direct format, connection timeout checked |
+| Package checks | Engine SHA-256, absence of separate FFmpeg payload, at least 16 KiB alignment for 64-bit ELF PT_LOAD segments (including nested native ZIP archives), version and APK signature verification |
+| Public download | ARM64 and universal APK links verified |
+
+Test fixtures are generated nonmusical audio and served on loopback; the test does
+not contact YouTube or retrieve protected media. The live permitted-source remote
+import on the owner's physical device still needs verification. The direct audio-only
+selector does not support segmented or combined formats requiring FFmpeg.
+
+---
+
 # Ring 2.4.1 final UX test report
 
 Review date: 28 December 2026  

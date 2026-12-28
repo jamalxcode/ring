@@ -1,10 +1,10 @@
-# Ring 2.4.1
+# Ring 2.4.2
 
-**[Download Ring 2.4.1 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.4.1-test/Ring-2.4.1-test.apk)**
+**[Download Ring 2.4.2 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-test.apk)**
 
-[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.4.1-test/Ring-2.4.1-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.4.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.4.1-test/Ring-2.4.1-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.4.1-test/Ring-2.4.1-source.tar.gz)
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.4.2-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.4.2-test/Ring-2.4.2-source.tar.gz)
 
-Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If Android rejects an upgrade because its signing key differs, save important editing work before uninstalling the old test build; its private session may be lost. Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint (no errors), unit tests, and Android 10 and Android 15 emulator instrumentation. Both published APK links were verified. See the [test report](TEST_REPORT.md).
+Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If Android rejects an upgrade because its signing key differs, save important editing work before uninstalling the old test build; its private session may be lost. Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint, unit tests and Android 10/15 instrumentation, including the actual embedded-engine import of locally generated AAC audio, stale-engine replacement, ringtone installation and UX checks. Both published APK links were verified. See the [test report](TEST_REPORT.md).
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
@@ -51,11 +51,11 @@ The simple editor is the default. **More options** opens original playback, sugg
 ### Links and content
 Ring accepts a shared or pasted single-video YouTube link for original audio
 you own or public-domain audio, when YouTube permits downloading it. Confirm
-the permitted download. The 2.4.2 source update uses the embedded
+the permitted download. Ring 2.4.2 uses the embedded
 youtubedl-android wrapper and a checksum-pinned yt-dlp zipapp to select a
 compatible direct audio-only format. Android decodes and prepares the ringtone
-locally, without FFmpeg. The download links above remain on the verified
-release until the new APK passes release checks.
+locally, without FFmpeg. If a provider denies access or no compatible direct
+audio-only file is offered, Ring explains the problem and offers a saved-file alternative.
 No service account, key, paid API or conversion server is needed. Playlists,
 live streams, private or restricted media are not supported. Ring does not
 ask for credentials or attempt to bypass content restrictions.
@@ -138,7 +138,7 @@ Locally, provide the password/alias environment variables plus
 
 ## Privacy and implementation
 - Native Java/Android APIs plus the pinned youtubedl-android wrapper 0.18.1
-  and yt-dlp 2026.12.12 in the 2.4.2 source. The build verifies the zipapp
+  and yt-dlp 2026.12.12. The build verifies the zipapp
   SHA-256, and upgrades replace an outdated private cached engine automatically.
   Upstream YouTube changes may require a future Ring update.
 - Internet is used for explicit YouTube searches and user-confirmed authorized
@@ -173,6 +173,12 @@ Locally, provide the password/alias environment variables plus
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
+
+## Changes in 2.4.2
+- Repaired the importer reported to fail after video selection: pin the embedded engine and replace stale cached copies on upgrade.
+- Removed the separate FFmpeg conversion and its 4 KiB-aligned legacy libraries; use Android's native decoder to prepare PCM WAV from supported direct audio-only files.
+- Clearer recovery for engine startup, network failures, access denial, missing formats and storage issues. No new setup.
+- Both Android 10 and 15 run the actual bundled engine against synthetic local AAC, verify byte-exact import and convert to WAV; APK verification checks the pinned engine digest and every 64-bit ELF load segment, including nested native archives.
 
 ## Changes in 2.4.1
 Polished Back and return navigation, including a confirmation before interrupting an active task. Added an in-app background notification regression test and update-note dismissal check.

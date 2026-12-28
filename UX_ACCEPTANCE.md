@@ -1,3 +1,19 @@
+# Ring 2.4.2 import hotfix acceptance addendum
+
+The 2.4.2 release preserves the existing source-selection, confirmation, progress,
+recovery, settings and editor flow. The import action and original session behavior
+are unchanged. The nonblocking update note describes the fix. Error feedback now
+distinguishes engine startup, network, provider denial and unavailable direct audio
+without adding configuration choices. The existing screen instrumentation on API
+29 and 35 reports `UX_SPECS=PASS`, `RING_TESTS=PASS` and `IMPORT_ENGINE=PASS`.
+See [CI](https://github.com/jamalxcode/ring/actions/runs/52221903481).
+
+Physical phone behavior, live permitted-source availability, physical-feedback
+latency, and untested manufacturer-specific behavior remain open deviations.
+The detailed 2.4.1 screen-by-screen review follows; no new screen was added.
+
+---
+
 # Ring 2.4.1 user-experience acceptance
 
 The five design requirements apply to Ring-owned controls. Platform permission screens,

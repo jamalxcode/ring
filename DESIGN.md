@@ -1,6 +1,6 @@
 # Ring: design and architecture
 
-**Design baseline:** 2.4.1 · 28 December 2026  
+**Design baseline:** 2.4.2 · 28 December 2026  
 See [project goals](GOALS.md), [UX acceptance](UX_ACCEPTANCE.md) and
 [testing results](TEST_REPORT.md) for intent, verification and open gaps.
 
@@ -47,7 +47,7 @@ Native Java Android app (Java 17, min SDK 29, target SDK 35, compile SDK 35).
 It uses Android's native file picker, media APIs, MediaStore, system sound settings,
 local preferences and a WebView for explicit official-site searches. The pinned
 youtubedl-android 0.18.1 wrapper and checksum-pinned yt-dlp 2026.12.12
-are used in the 2.4.2 source to select permitted direct audio-only files;
+are used in 2.4.2 to select permitted direct audio-only files;
 Android decodes those and makes the final installed 16-bit PCM WAV.
 This removes the separate FFmpeg conversion and its native dependencies. No Ring conversion backend or API key
 is required. The dependency is not silently self-updated at runtime.
@@ -139,7 +139,7 @@ from the user or a conversion service.
 
 ## 4. Current limitations
 
-2.4.1 has emulator and package verification, not comprehensive physical-device
+2.4.2 has emulator and package verification, not comprehensive physical-device
 validation. Actual physical feedback latency, permitted remote downloads, Samsung
 background behavior, large-text/TalkBack hardware checks and stable signed upgrades
 remain open. Neither a successful emulator synthetic media test nor an official
@@ -150,7 +150,7 @@ alarm-specific and manufacturer-specific dual-SIM choices may take precedence.
 The system or media provider may restrict actions. The app offers recovery and
 local-file alternatives rather than bypassing those restrictions.
 
-### Import recovery (2.4.2 source)
+### Import recovery (2.4.2)
 
 The embedded importer is verified at build time and stale cached copies are
 replaced atomically. No runtime engine download. Denied access, unavailable

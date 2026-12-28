@@ -1,7 +1,7 @@
 # Ring: project goals
 
 **Product:** Ring, an Android ringtone maker  
-**Current verified release:** [2.4.1 test](https://github.com/jamalxcode/ring/releases/tag/v2.4.1-test)  
+**Current verified release:** [2.4.2 test](https://github.com/jamalxcode/ring/releases/tag/v2.4.2-test)  
 **Last reviewed:** 28 December 2026
 
 ## Vision
@@ -85,9 +85,10 @@ interfaces, with platform or external website behavior identified separately.
 ## Completion, current status and next milestones
 
 A verified **test release** is not proof of every device or content-provider behavior.
-Version 2.4.1 passed Java tests, Android lint (zero errors, five nonfatal warnings),
-and the Android 10/15 instrumentation and UX acceptance gates. Both direct APKs
-were published and verified. See [TEST_REPORT.md](TEST_REPORT.md).
+Version 2.4.2 passed Java tests, Android lint and the Android 10/15 instrumentation,
+embedded-import and UX acceptance gates. Both direct APKs were published and
+verified. The specific physical-phone import failure remains to be reproduced
+with a permitted source; the known old-engine and native-alignment defects were fixed. See [TEST_REPORT.md](TEST_REPORT.md).
 
 | Next milestone | Success criterion |
 | --- | --- |

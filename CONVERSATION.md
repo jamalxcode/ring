@@ -50,7 +50,7 @@ available, the owner's selection is recorded without reconstructing the list.
 - Review identified an existing Back interaction that cancelled active work too
   quickly.
 
-### 2.4.1 (current verified release)
+### 2.4.1 (previous verified release)
 
 - Changed Back during active work to present a native keep-waiting, cancel or
   supported-background-work choice; closing the expanded link form returns to Home.
@@ -90,7 +90,7 @@ available, the owner's selection is recorded without reconstructing the list.
 - [GitHub release 2.4.1](https://github.com/jamalxcode/ring/releases/tag/v2.4.1-test)
 - [2.4.1 CI verification](https://github.com/jamalxcode/ring/actions/runs/52217889582)
 
-### 2.4.2 audio-import hotfix
+### 2.4.2 audio-import hotfix (current verified release)
 
 The owner reported that audio import fails after selecting a YouTube video.
 Inspection of the published 2.4.1 ARM64 APK found a November 2025 yt-dlp
@@ -101,3 +101,8 @@ replaces stale cached engine copies, removes FFmpeg from the import pipeline,
 and uses Android native audio decoding. Distinct error messages provide
 recovery guidance without additional configuration. Actual remote-import
 availability depends on provider permission and is not guaranteed.
+
+The [release workflow](https://github.com/jamalxcode/ring/actions/runs/52221903481)
+passed the actual embedded-engine fixture, ringtone regressions and UX checks
+on Android 10 and 15. The ARM64 and universal APKs were published and the README
+download links promoted after verification. [Release 2.4.2](https://github.com/jamalxcode/ring/releases/tag/v2.4.2-test).
