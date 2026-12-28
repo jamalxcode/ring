@@ -1,4 +1,25 @@
-# Ring 2.2.2 test report
+# Ring 2.3.0 test report
+
+Review date: 28 December 2026  
+Tested and released source: [82c6256](https://github.com/jamalxcode/ring/commit/82c62563029c16c154553fa672c9657b290177ff)  
+[Release](https://github.com/jamalxcode/ring/releases/tag/v2.3.0-test) · [Publication & Android 10/15 QA artifacts](https://github.com/jamalxcode/ring/actions/runs/52214252719) · [Independent CI](https://github.com/jamalxcode/ring/actions/runs/52214252711)
+
+| Check | Result |
+| --- | --- |
+| Java unit tests including adaptive durations | Passed |
+| Build and Android lint | Passed, zero errors and 14 warnings (nine retired string resources, two localization warnings, and three previously documented warnings) |
+| Android 10, API 29 emulator | Passed |
+| Android 15, API 35 emulator | Passed |
+| Local WAV and AAC import/conversion, previews, sound categories, history, undo/reuse/delete | Passed |
+| Cold launch on Home, continue clip, limited history and full history dialog, contextual short-clip presets, grouped options, success actions, explicit review | Passed |
+| ARM64 APK and universal APK | Signature, app version and checksum verified; both direct download links returned HTTP 200 |
+| Owner-controlled signing | Pipeline available, but this release is a debug-signed test build; a permanent key has not been configured |
+
+Test fixtures were locally generated nonmusical audio. Search-result confirmation was exercised without downloading remote content. Manufacturer-specific hardware, live permitted remote imports and the initial upgrade from a differently signed APK remain unverified. A separate [responsive UX audit](https://github.com/jamalxcode/ring/actions/runs/52214527896) exercises live search UI, long clip presets, landscape and enlarged text. No external music was fetched.
+
+---
+
+## Previous report: Ring 2.2.2
 
 Review date: 28 December 2026  
 Tested source: [4be9267](https://github.com/jamalxcode/ring/commit/4be9267aa96b164225ce36c38de51dd695856789)

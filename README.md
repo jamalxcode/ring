@@ -1,12 +1,10 @@
-# Ring
+# Ring 2.3.0
 
-Ring 2.3.0 source is prepared for validation. The download below stays on the last verified release until the new APK is published.
+**[Download Ring 2.3.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-test.apk)**
 
-**[Download Ring 2.2.2 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.2.2-test/Ring-2.2.2-test.apk)**
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.3.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-source.tar.gz)
 
-[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.2.2-test/Ring-2.2.2-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.2.2-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.2.2-test/Ring-2.2.2-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.2.2-test/Ring-2.2.2-source.tar.gz)
-
-Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint, unit tests, and Android 10 and Android 15 emulator instrumentation. See the [test report](TEST_REPORT.md).
+Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint (no errors), unit tests, and Android 10 and Android 15 emulator instrumentation. Both published APK links were verified. See the [test report](TEST_REPORT.md).
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
@@ -100,9 +98,7 @@ Secrets and variables > Actions:
 - `RING_KEY_ALIAS`: signing alias
 - `RING_KEY_PASSWORD`: signing key password
 
-Optionally set the repository Actions variable `RING_CERT_SHA256` to the
-signing certificate fingerprint (from a previously signed APK). The workflow
-then verifies that future builds use the expected signing key.
+Set the repository Actions variable `RING_CERT_SHA256` to the signing certificate fingerprint (from a previously signed APK). Ring 2.3.0’s automatic release workflow requires all four owner signing secrets and this fingerprint together; incomplete configurations fail closed. When none are configured, it publishes labeled debug test APKs only. This is a one-time maintainer setup; app users never enter keys or configure signing. Do not put the keystore or passwords in source control.
 Run the workflow on a reviewed main branch. Leave **publish** off for a
 private signed test artifact, or enable it to publish the versioned signed
 APK to GitHub Releases after signature verification. Users can then download
@@ -126,7 +122,7 @@ Locally, provide the password/alias environment variables plus
   and app-data device transfers.
 - Android's document picker grants access to chosen files only.
 - Private imported media persists solely to recover the last editing session.
-  Discard the editing copy in More options without deleting its original.
+  Discard the editing copy in More options → Name & file options without deleting its original.
 - Waveform, suggestions and audio effects run locally; previews and temporary
   analysis files are cleaned.
 - System tones are saved to MediaStore in their respective public sound folders.
@@ -149,6 +145,9 @@ Locally, provide the password/alias environment variables plus
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
+
+## Changes in 2.3.0
+Responsive Home with fixed primary choices, separate search history, cold-launch resume option, type-specific clip presets, visible sound destination, collapsible editing groups, progress and retry controls, individual sound review, improved successful-installation actions and signing-aware release validation.
 
 ## Changes in 2.1.0
 Adds the embedded on-device permitted YouTube import workflow, one-video URL
@@ -174,4 +173,4 @@ cancellation, compact output and the Android build/integration test workflow.
 
 ## License and source
 
-Ring 2.1.0 is licensed under the [GNU GPL v3](LICENSE). See [third-party notices and source links](THIRD_PARTY_NOTICES.md) for the embedded media engine and its components.
+Ring is licensed under the [GNU GPL v3](LICENSE). See [third-party notices and source links](THIRD_PARTY_NOTICES.md) for the embedded media engine and its components.
