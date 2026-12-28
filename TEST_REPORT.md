@@ -1,4 +1,27 @@
-# Ring 2.3.1 test report
+# Ring 2.4.0 test report
+
+Review date: 28 December 2026  
+Tested source: [eb33f18](https://github.com/jamalxcode/ring/commit/eb33f18c5affa9efda5b4c4b6048cc6ce1103a11)  
+[Release](https://github.com/jamalxcode/ring/releases/tag/v2.4.0-test) · [Android 10 and 15 tests, screenshots and packaging](https://github.com/jamalxcode/ring/actions/runs/52217382203) · [UX acceptance matrix](UX_ACCEPTANCE.md)
+
+| Check | Result |
+| --- | --- |
+| Java tests, build, lint | Passed; zero lint errors, five warnings (existing back navigation compatibility, intentional WebView JS, legacy icon XML/PNG, retired search suggestion string and programmatically instantiated skeleton view) |
+| Android 10, API 29 emulator | RING_TESTS=PASS, UX_SPECS=PASS |
+| Android 15, API 35 emulator | RING_TESTS=PASS, UX_SPECS=PASS |
+| Local generated audio import, conversion, previews, sound categories, history, undo/reuse/delete | Passed |
+| Onboarding dismissal, recent autocomplete, More menus, native duration and category, button mute, background service notification, search skeleton and error recovery | Passed |
+| Landscape waveform | Passed |
+| ARM64 APK and universal APK | Signature, app version and checksums verified by CI; both direct APK downloads returned HTTP 200 with Android APK content type |
+| Owner signing | Persistent key is not configured; labeled debug test release |
+
+The Android 15 QA screenshots were inspected. The simple editor maintains the waveform and primary set action; secondary options may require scrolling on short displays. The native search placeholder/error screens and library/settings changes were visually checked. Physical handset haptic/timing, Samsung-specific behavior, actual permitted remote media imports and recovery after process death remain unverified. Only synthetic nonmusical audio fixtures were used.
+
+The 2.4.1 navigation polish addresses a remaining conventional Back interaction: active work should not cancel simply because a user presses Back. Its additional release validation is pending.
+
+---
+
+## Previous report: Ring 2.3.1
 
 Review date: 28 December 2026  
 Tested source: [bdaf1a7](https://github.com/jamalxcode/ring/commit/bdaf1a7d594e569eb4cd2ec568d561f5c698a5c6)  

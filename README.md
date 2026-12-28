@@ -1,40 +1,39 @@
-# Ring 2.3.1
+# Ring 2.4.0
 
-**[Download Ring 2.3.1 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-test.apk)**
+**[Download Ring 2.4.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.4.0-test/Ring-2.4.0-test.apk)**
 
-[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.3.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-source.tar.gz)
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.4.0-test/Ring-2.4.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.4.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.4.0-test/Ring-2.4.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.4.0-test/Ring-2.4.0-source.tar.gz)
 
-Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint (no errors), unit tests, and Android 10 and Android 15 emulator instrumentation. Both published APK links were verified. See the [test report](TEST_REPORT.md).
+Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If Android rejects an upgrade because its signing key differs, save important editing work before uninstalling the old test build; its private session may be lost. Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint (no errors), unit tests, and Android 10 and Android 15 emulator instrumentation. Both published APK links were verified. See the [test report](TEST_REPORT.md).
 
 A native Android ringtone maker. Choose a song or video, pick a favourite part,
 and set it as a phone ringtone, notification or alarm. Ring converts audio on
 the device, without a Ring account, Ring advertising or a conversion service. The embedded
 YouTube website may display its own content and consent prompts.
 
-## Upcoming 2.4 usability update
+## Usability update
 
-The next tested version introduces a more focused Home, native search suggestions,
-a native duration chooser, compressed secondary-action menus, system-respecting
-haptic feedback, optional button sounds, dismissible onboarding and release notes,
-locally rotating tips, shaped loading placeholders, and background completion alerts.
-See the [screen-by-screen UX acceptance review](UX_ACCEPTANCE.md). The download link
-at the top remains the most recent verified APK until the new release passes its
-Android tests.
+Ring now uses native search suggestions and duration selection, a focused Home,
+system-respecting haptics, optional button sounds, brief dismissible first-run and
+update notes, local rotating tips, shaped loading placeholders and background
+completion alerts. See the [screen-by-screen UX acceptance review](UX_ACCEPTANCE.md).
+The top download is the latest verified release; the navigation polish in 2.4.1
+is undergoing a separate release gate.
 
 ## Make a ringtone
-1. On Home, search YouTube, choose a file from your phone or cloud storage, or paste a permitted link. The main choices stay above search history. Up to three recent or matching searches appear below them; open **Search history** for all 20 or to clear the list. You can also use the keyboard search key. Search opens the official mobile YouTube site in Ring; tap a permitted video and confirm, or use **More** for the browser fallback. If Ring cannot open the results, retry or choose a saved file. Explicit searches connect to YouTube; history is local and no API key is needed.
-2. Ring opens the editor with the previous editing copy preserved until a new import succeeds. A cold launch starts on Home with **Continue last clip**. Choose **Calls**, **Notifications** or **Alarms** at the top of the editor. Ringtone and alarm presets are 15, 30 and 60 seconds; notification presets are 1, 3, 5 and 10 seconds. Only duration choices that fit the file are shown, or use the whole short clip. The editor retains your manually chosen clip length when changing category.
-3. Drag the highlighted range on the waveform, listen to the original and tap **Start ringtone here**, select a duration, or use the suggested clip. Open other suggestions only if you need them. Long files may show a sampled overview rather than a fabricated waveform.
-4. Preview and tap the clearly labeled **Set ringtone**, **Set notification** or **Set alarm** button. During supported imports Ring reports measured copy/download progress, then explains format checking, processing and saving. Unknown-duration steps show an activity bar rather than a misleading percentage. A failed import offers retry and a saved-file alternative.
+1. On Home, search YouTube, choose a file from your phone or cloud storage, or paste a permitted link. Matching recent searches appear as a native suggestion dropdown when you type. Open **More → Search history** for all 20 or to clear the list. **More → My Ringtones** and **More → Settings & help** are accessible without crowding the import choices. You can also use the keyboard search key. Search opens the official mobile YouTube site in Ring; tap a permitted video and confirm, or use **More** for the browser fallback. If Ring cannot open the results, retry or choose a saved file. Explicit searches connect to YouTube; history is local and no API key is needed.
+2. Ring opens the editor with the previous editing copy preserved until a new import succeeds. A cold launch starts on Home with **Continue last clip**. Choose **Calls**, **Notifications** or **Alarms** using the **Use as** selector in the editor. Tap **Clip length** to select a suitable preset or custom length. Ringtone and alarm presets are 15, 30 and 60 seconds; notification presets are 1, 3, 5 and 10 seconds. Only duration choices that fit the file are shown, or use the whole short clip. The editor retains your manually chosen clip length when changing category.
+3. Drag the highlighted range on the waveform or choose a clip length. Open **More options** to listen to the original, use **Start ringtone here**, choose suggested parts or adjust the selection precisely. Long files may show a sampled overview rather than a fabricated waveform.
+4. Preview and tap the clearly labeled **Set ringtone**, **Set notification** or **Set alarm** button. During supported imports Ring reports measured copy/download progress, then explains format checking, processing and saving. Unknown-duration steps show an activity bar rather than a misleading percentage. A failed import offers retry and a saved-file alternative. User-initiated imports and saves can keep working when you switch apps. If Android notifications are allowed, Ring posts a silent completion alert when finished in the background. The optional **Notify me when ready** action appears during longer work if permission is needed.
 5. The first time, Ring explains Android's one-time system-setting permission. Grant it and return; Ring completes the original action automatically, or leaves the previous sound unchanged if denied.
 6. The success screen lets you test, undo, edit this clip again, make another ringtone or open your library. Test playback is limited to ten seconds, uses the selected audio category and does not change phone volume.
 
 ## More options
-The simple editor is the default. **More options** opens precise trimming (start/length sliders, one-second adjustments, waveform zoom, and audio track selection for multi-track media). **Audio effects** and **Name & file options** are separate collapsible sections. Volume balancing and gentle fades start enabled and can be turned off. Preview and installation use the same effects. Suggestions use measured energy and silence avoidance, not song recognition or an online AI.
+The simple editor is the default. **More options** opens original playback, suggested clips and precise trimming (start/length sliders, one-second adjustments, waveform zoom, and audio track selection for multi-track media). **Audio effects** and **Name & file options** are separate collapsible sections. Volume balancing and gentle fades start enabled and can be turned off. Preview and installation use the same effects. Suggestions use measured energy and silence avoidance, not song recognition or an online AI.
 
-**My Ringtones** lists Ring-created sounds still available to the app. Preview, reuse, rename the library label, or delete an individual sound. Renaming leaves the Android file and existing assignments unchanged. Ring protects defaults and undo sounds; a sound assigned manually to a contact, app or alarm may still be in use. **Review saved sounds** replaces bulk cleanup: review each sound and confirm deletion individually. No background cleanup deletes saved ringtones.
+**My Ringtones** lists Ring-created sounds still available to the app. Preview or use a saved sound again, or open its **More** menu to rename the library label or delete an individual sound. Renaming leaves the Android file and existing assignments unchanged. Ring protects defaults and undo sounds; a sound assigned manually to a contact, app or alarm may still be in use. Find **Review saved sounds** under **Settings & help → More help**: review each sound and confirm deletion individually. No background cleanup deletes saved ringtones.
 
-**Settings & help** includes privacy, sound settings, restoring previous defaults and a guide to saving your own video. No manual configuration is required to preview or prepare a sound. Ring follows Android language, including English and Arabic resources, and supports large text and right-to-left layout. Button rows adapt to available space; narrow/large-text screens use a sound type selector and wide landscape or foldable screens use a two-column editor with the waveform and sound type presented side by side. The waveform includes accessible range actions and keyboard adjustments.
+**Settings & help** includes optional button sounds (off by default), background completion alerts, Android sound settings, restoring previous defaults and a **More help** menu for privacy and the quick-start guide. Haptic feedback follows Android preferences. Explicit Preview and Test sound playback remain audible when requested. No manual configuration is required to preview or prepare a sound. Ring follows Android language, including English and Arabic resources, and supports large text and right-to-left layout. Button rows adapt to available space; the editor uses a native sound type selector and wide landscape or foldable screens use a two-column editor with the waveform and sound type presented side by side. The waveform includes accessible range actions and keyboard adjustments.
 
 ### Links and content
 Ring accepts a shared or pasted single-video YouTube link for original audio
@@ -66,6 +65,7 @@ and arbitrary webpages are not supported.
 - Operations have cooperative cancellation, a three-minute deadline and
   connect/read timeouts. Final system updates use a recovery journal and an
   atomic cancellation boundary.
+- Imports and saves use a user-started, bounded foreground service while switching apps. Closing Ring completely, force-stopping it or losing the process does not resume incomplete work. Notification access is optional and is never needed for the core editor.
 
 ## Build and test
 
@@ -76,7 +76,7 @@ session storage, default ringtone assignment, deduplication, library operations,
 undo and the guided Android UI. Regression tests also exercise synthetic
 file-picker imports, malformed WAVs, all three system sound categories, URL
 navigation rules, returning from search without downloading external media,
-and recovery of invalid local editing sessions. The **Verify Ring on Android 10** workflow runs the same suite on the minimum supported Android version. These tests do not replace live
+and recovery of invalid local editing sessions. The UX release gate also requires introductory note dismissal, native search and duration controls, background notifications and search loading/error recovery. The **Verify Ring on Android 10** workflow runs the same suite on the minimum supported Android version. These tests do not replace live
 YouTube website and physical-device testing.
 
 Locally use JDK 17, Android SDK 35/build tools 35.0.0, and Gradle 8.10.2:
@@ -140,6 +140,7 @@ Locally, provide the password/alias environment variables plus
   labels and previous default URI/recovery journal.
 - No broad storage, media or contacts permissions. Android default sound
   changes require Modify system settings; preview and editing do not.
+- Notification permission is optional on Android 13 and later. Ring uses a foreground data-sync service only for explicit imports/saves, with generic task details and no media titles in notifications. Tips, onboarding and UI preferences stay local.
 
 ## Verification and release checklist
 - Standalone tests: WAV structure, 100,000 randomized clip boundaries,
@@ -155,6 +156,9 @@ Locally, provide the password/alias environment variables plus
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
+
+## Changes in 2.4.0
+System-respecting sensory feedback, optional button sounds, local rotating tips and dismissible notes, native selection controls and autocomplete, secondary-action menus, skeleton loading and background notifications.
 
 ## Changes in 2.3.1
 Polished narrow and landscape layouts: compact waveform, duration controls, sound destination alongside the waveform on wide displays, clear button spacing, and removal of retired resource/localization warnings.
