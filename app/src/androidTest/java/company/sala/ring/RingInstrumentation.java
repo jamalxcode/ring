@@ -285,12 +285,50 @@ public final class RingInstrumentation extends Instrumentation {
                 awaitText(historyHome,c.getString(R.string.library_empty)+"\n\n"+c.getString(R.string.review_warning));capture("07-review-sounds");
                 runOnMainSync(historyHome::finish);waitForIdleSync();
             }finally{src.delete();out.delete();encoded.delete();}
+            try{extraAudit(getTargetContext());results.putString("UX_AUDIT","PASS");}catch(Throwable audit){results.putString("UX_AUDIT","FAIL");results.putString("UX_DETAIL",android.util.Log.getStackTraceString(audit));}
             results.putString("RING_TESTS","PASS");
             finish(Activity.RESULT_OK,results);
         }catch(Throwable failure){
             results.putString("RING_TESTS","FAIL");results.putString("stack",android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED,results);
         }
+    }
+    private void shell(String command)throws Exception{
+        android.os.ParcelFileDescriptor result=getUiAutomation().executeShellCommand(command);
+        try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(result)){byte[] b=new byte[4096];while(in.read(b)!=-1){}}
+    }
+    private void tap(Activity a,String label){runOnMainSync(()->{android.view.View v=findText(a.getWindow().getDecorView(),label);check(v!=null,"Missing "+label);v.performClick();});waitForIdleSync();}
+    private Object field(Activity a,String name){try{java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);f.setAccessible(true);return f.get(a);}catch(Exception ex){throw new AssertionError(ex);}}
+    private void extraAudit(Context c)throws Exception{
+        Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        SessionStore session=new SessionStore(c);session.clear();File src=session.create();int rate=16000,seconds=90;
+        ByteBuffer pcm=ByteBuffer.allocate(rate*seconds*2).order(ByteOrder.LITTLE_ENDIAN);java.util.Random random=new java.util.Random(23);
+        for(int i=0;i<rate*seconds;i++)pcm.putShort((short)(random.nextInt(12000)-6000));pcm.flip();try(WavWriter w=new WavWriter(src,rate,1)){w.write(pcm,0,pcm.remaining());}
+        session.save(new SessionStore.State(src,"Local recording.wav","Local recording",0,12000,30,0,false,true,true,0),true);
+        Activity home=startActivitySync(launch);awaitText(home,"Your last clip is ready.");capture("08-resume-home");
+        // Observe actual search UI, but never select/open a video or fetch music.
+        ActivityMonitor browserMonitor=addMonitor(YouTubeSearchActivity.class.getName(),null,false);
+        try{
+            runOnMainSync(()->findInput(home.getWindow().getDecorView(),"Song or artist").setText("Ring QA nonmusical workflow fixture 20261228"));tap(home,"Search YouTube");
+            Activity search=waitForMonitorWithTimeout(browserMonitor,10000);check(search!=null,"Real search activity opened");Thread.sleep(10000);capture("09-live-search");
+            tap(search,"More");Thread.sleep(500);capture("10-search-options");sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);runOnMainSync(search::finish);waitForIdleSync();
+        }finally{removeMonitor(browserMonitor);}
+        tap(home,"Continue last clip");awaitText(home,"Choose your favourite part");Thread.sleep(500);capture("11-long-editor");
+        runOnMainSync(()->chooseCategory(home,1,"Notifications"));waitForIdleSync();
+        runOnMainSync(()->{for(String value:new String[]{"1 sec","3 sec","5 sec","10 sec"})check(visibleText(home,value),"Notification preset "+value);check(visibleText(home,"Set notification"),"Notification dock action");});
+        tap(home,"3 sec");capture("12-notification-editor");tap(home,"Preview");Thread.sleep(1000);capture("13-preview");
+        runOnMainSync(()->{android.view.View stop=findText(home.getWindow().getDecorView(),"Stop preview");if(stop!=null)stop.performClick();});
+        runOnMainSync(()->home.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));Thread.sleep(1800);waitForIdleSync();
+        check(home.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE,"Landscape orientation applied");
+        runOnMainSync(()->check(((android.widget.LinearLayout)field(home,"editorBody")).getOrientation()==android.widget.LinearLayout.HORIZONTAL,"Landscape editor two-column layout"));capture("14-landscape-editor");
+        runOnMainSync(()->home.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));Thread.sleep(1200);runOnMainSync(home::finish);waitForIdleSync();
+        shell("settings put system font_scale 1.5");Thread.sleep(1500);
+        try{
+            Activity large=startActivitySync(launch);awaitText(large,"Your last clip is ready.");capture("15-large-text-home");tap(large,"Continue last clip");Thread.sleep(600);
+            check(large.getResources().getConfiguration().fontScale>=1.4f,"Large font applied");
+            runOnMainSync(()->{check(((android.widget.Spinner)field(large,"categoryPicker")).isShown(),"Large text uses accessible sound type picker");check(visibleText(large,"Set notification"),"Category retained after reopening");});capture("16-large-text-editor");
+            runOnMainSync(large::finish);waitForIdleSync();
+        }finally{shell("settings put system font_scale 1.0");session.clear();}
     }
     private static void chooseCategory(Activity a,int index,String label){
         android.view.View button=findText(a.getWindow().getDecorView(),label);
