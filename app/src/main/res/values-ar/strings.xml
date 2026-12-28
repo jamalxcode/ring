@@ -29,7 +29,14 @@
     <string name="quick_ready">تم اختيار مقطع جاهز للاستخدام.</string>
     <string name="range">%1$s إلى %2$s · %3$s ثانية</string>
     <string name="source_time">%1$s من %2$s</string>
-    <string name="seconds">%1$d ث</string>
+    <plurals name="seconds">
+        <item quantity="zero">%1$d ث</item>
+        <item quantity="one">%1$d ث</item>
+        <item quantity="two">%1$d ث</item>
+        <item quantity="few">%1$d ث</item>
+        <item quantity="many">%1$d ث</item>
+        <item quantity="other">%1$d ث</item>
+    </plurals>
     <string name="duration">مدة المقطع</string>
     <string name="listen_original">استمع إلى الأصل</string>
     <string name="stop_original">إيقاف الأصل</string>
@@ -99,7 +106,6 @@
     <string name="preview_finished">انتهى التشغيل.</string>
     <string name="preview_background">توقف التشغيل عندما كان Ring في الخلفية.</string>
     <string name="prepare_playback">جارٍ إعداد التشغيل…</string>
-    <string name="clip_changed">تم تحديث المقطع.</string>
     <string name="track_changed">تم اختيار المسار الصوتي.</string>
     <string name="cancel_operation">إلغاء العملية</string>
     <string name="canceling">جارٍ الإلغاء بأمان…</string>
@@ -168,7 +174,14 @@
     <string name="delete_body">يحذف هذا الصوت الذي أنشأه Ring فقط. قد تظل جهة اتصال أو تطبيق أو منبّه تستخدمه.</string>
     <string name="delete_done">تم حذف الصوت المحفوظ.</string>
     <string name="working">جارٍ العمل…</string>
-    <string name="removed_count">تمت إزالة %1$d من الأصوات غير المستخدمة.</string>
+    <plurals name="removed_count">
+        <item quantity="zero">لم تتم إزالة أي أصوات غير مستخدمة.</item>
+        <item quantity="one">تمت إزالة صوت واحد غير مستخدم.</item>
+        <item quantity="two">تمت إزالة صوتين غير مستخدمين.</item>
+        <item quantity="few">تمت إزالة %1$d أصوات غير مستخدمة.</item>
+        <item quantity="many">تمت إزالة %1$d صوتًا غير مستخدم.</item>
+        <item quantity="other">تمت إزالة %1$d من الأصوات غير المستخدمة.</item>
+    </plurals>
     <string name="refresh">تحديث</string>
     <string name="no_audio">لا يوجد مسار صوتي</string>
     <string name="default_name">نغمتي</string>

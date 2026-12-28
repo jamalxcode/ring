@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Themed rendering of the existing music-to-phone emblem; the regular icon is unchanged. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M65,31 Q65,27 70,27 L80,27 Q85,27 85,32 L85,76 Q85,81 80,81 L70,81 Q65,81 65,76 L65,65 L69,64 L69,73 L81,73 L81,35 L69,35 L69,55 L65,54 Z M72,30 L78,30 L78,32 L72,32 Z M73,76 L77,76 L77,78 L73,78 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M28,43 L29,32 L43,28 L43,44 C43,50 34,52 34,47 C34,44 37,42 40,43 L40,34 L32,37 L32,51 C32,58 22,58 22,53 C22,49 25,47 28,48 Z M47,50 L47,40 L56,37 L56,48 C56,52 50,54 50,50 C50,48 52,46 54,47 L54,41 L49,43 L49,53 C49,57 43,58 43,55 C43,52 45,51 47,52 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M30,58 C42,64 53,65 66,61 L63,57 L74,61 L65,69 L65,65 C50,69 39,67 30,62 Z"/>
+</vector>

@@ -235,7 +235,7 @@ public final class MainActivity extends Activity {
         quick=button(R.string.quick_first,true,this::quickClip);add(waveCard,quick,4);
         suggestBox=column();add(waveCard,suggestBox,5);
         add(waveCard,text(t(R.string.duration),15,MUTED,true),10);
-        preset15=buttonText(t(R.string.seconds,15),false,()->setLength(15));preset30=buttonText(t(R.string.seconds,30),false,()->setLength(30));preset60=buttonText(t(R.string.seconds,60),false,()->setLength(60));rowButtons(waveCard,preset15,preset30,preset60);
+        preset15=buttonText(getResources().getQuantityString(R.plurals.seconds,15,15),false,()->setLength(15));preset30=buttonText(getResources().getQuantityString(R.plurals.seconds,30,30),false,()->setLength(30));preset60=buttonText(getResources().getQuantityString(R.plurals.seconds,60,60),false,()->setLength(60));rowButtons(waveCard,preset15,preset30,preset60);
         LinearLayout choice=group(editor);add(choice,text(t(R.string.where),19,TEXT,true),0);
         categoryButtons=new Button[]{button(R.string.calls,false,()->selectCategory(0,true)),button(R.string.notifications,false,()->selectCategory(1,true)),button(R.string.alarms,false,()->selectCategory(2,true))};
         rowButtons(choice,categoryButtons);help(choice,R.string.category_help);
@@ -890,7 +890,7 @@ public final class MainActivity extends Activity {
     private void removeTones(){
         new AlertDialog.Builder(this).setTitle(R.string.remove_unused).setMessage(R.string.remove_warning).setPositiveButton(R.string.remove,(d,w)->{
             JobControl job=begin(R.string.working);if(job==null)return;
-            WORKER.execute(()->{try{int count=ToneStore.removeUnused(getApplicationContext(),job);runOnUiThread(()->finish(job,t(R.string.removed_count,count)));}catch(Exception e){fail(job,e,R.string.error_general);}});
+            WORKER.execute(()->{try{int count=ToneStore.removeUnused(getApplicationContext(),job);runOnUiThread(()->finish(job,getResources().getQuantityString(R.plurals.removed_count,count,count)));}catch(Exception e){fail(job,e,R.string.error_general);}});
         }).setNegativeButton(R.string.cancel,null).show();
     }
     private void openSoundSettings(){try{startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));}catch(Exception e){problem(e.getMessage(),R.string.error_permission);}}

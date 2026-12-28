@@ -1,5 +1,5 @@
 name: Verify Ring on Android 10
-# Validate the actual application confirmation window in instrumentation.
+# Verify Ring 2.2.2 privacy resources, adaptive icon and functional regression tests.
 on:
   workflow_dispatch:
   push:

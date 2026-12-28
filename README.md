@@ -1,8 +1,8 @@
-# Ring 2.2.1
+# Ring 2.2.2
 
-**[Download latest published Ring 2.2.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk)**
+**[Download latest published Ring 2.2.1 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.2.1-test/Ring-2.2.1-test.apk)**
 
-[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.2.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.2.0-test/Ring-2.2.0-source.tar.gz)
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.2.1-test/Ring-2.2.1-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.2.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.2.1-test/Ring-2.2.1-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.2.1-test/Ring-2.2.1-source.tar.gz)
 
 Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint, unit tests and Android emulator instrumentation.
 
@@ -158,7 +158,9 @@ Locally, provide the password/alias environment variables plus
 - Internet is used for explicit YouTube searches and user-confirmed authorized
   link imports. No conversion service or Ring server. The website or media
   provider receives the usual network request; local suggestions and search
-  history do not require a separate online service.
+  history do not require a separate online service. Ring excludes private
+  editing files, preferences and browser state from Android cloud backup
+  and app-data device transfers.
 - Android's document picker grants access to chosen files only.
 - Private imported media persists solely to recover the last editing session.
   Discard the editing copy in More options without deleting its original.

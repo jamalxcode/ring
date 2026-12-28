@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -46,7 +45,7 @@ final class WaveformView extends View {
         super.onDraw(c);
         float left=dp(10),right=getWidth()-dp(10),top=dp(12),bottom=getHeight()-dp(12),mid=(top+bottom)/2;
         if(right<=left||bottom<=top)return;
-        p.setColor(Color.rgb(19,18,31));c.drawRoundRect(new RectF(left,top,right,bottom),dp(10),dp(10),p);
+        p.setColor(Color.rgb(19,18,31));c.drawRoundRect(left,top,right,bottom,dp(10),dp(10),p);
         c.save();c.clipRect(left,top,right,bottom);
         float a=x(start),b=x(start+selected);
         p.setColor(0x55AFA2FF);c.drawRect(a,top,b,bottom,p);
@@ -63,8 +62,8 @@ final class WaveformView extends View {
             }
         }
         p.setColor(ACCENT);p.setStrokeWidth(dp(2));c.drawLine(a,top,a,bottom,p);c.drawLine(b,top,b,bottom,p);
-        c.drawRoundRect(new RectF(a-dp(5),mid-dp(16),a+dp(5),mid+dp(16)),dp(4),dp(4),p);
-        c.drawRoundRect(new RectF(b-dp(5),mid-dp(16),b+dp(5),mid+dp(16)),dp(4),dp(4),p);
+        c.drawRoundRect(a-dp(5),mid-dp(16),a+dp(5),mid+dp(16),dp(4),dp(4),p);
+        c.drawRoundRect(b-dp(5),mid-dp(16),b+dp(5),mid+dp(16),dp(4),dp(4),p);
         if(playhead>=0){p.setColor(Color.WHITE);p.setStrokeWidth(dp(2));c.drawLine(x(playhead),top,x(playhead),bottom,p);}
         c.restore();
     }

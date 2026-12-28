@@ -29,7 +29,10 @@
     <string name="quick_ready">Selected a ready-to-use clip.</string>
     <string name="range">%1$s to %2$s · %3$s seconds</string>
     <string name="source_time">%1$s of %2$s</string>
-    <string name="seconds">%1$d sec</string>
+    <plurals name="seconds">
+        <item quantity="one">%1$d sec</item>
+        <item quantity="other">%1$d sec</item>
+    </plurals>
     <string name="duration">Clip length</string>
     <string name="listen_original">Listen to original</string>
     <string name="stop_original">Stop original</string>
@@ -99,7 +102,6 @@
     <string name="preview_finished">Playback finished.</string>
     <string name="preview_background">Playback stopped while Ring was in the background.</string>
     <string name="prepare_playback">Preparing playback…</string>
-    <string name="clip_changed">Clip updated.</string>
     <string name="track_changed">Audio track selected.</string>
     <string name="cancel_operation">Cancel operation</string>
     <string name="canceling">Canceling safely…</string>
@@ -168,7 +170,10 @@
     <string name="delete_body">This removes only the Ring-created sound. A manually assigned contact, app or alarm might still use it.</string>
     <string name="delete_done">Saved sound deleted.</string>
     <string name="working">Working…</string>
-    <string name="removed_count">Removed %1$d unused sounds.</string>
+    <plurals name="removed_count">
+        <item quantity="one">Removed %1$d unused sound.</item>
+        <item quantity="other">Removed %1$d unused sounds.</item>
+    </plurals>
     <string name="refresh">Refresh</string>
     <string name="no_audio">No audio track</string>
     <string name="default_name">My ringtone</string>

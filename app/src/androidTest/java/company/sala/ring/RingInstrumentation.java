@@ -26,6 +26,20 @@ public final class RingInstrumentation extends Instrumentation {
         Bundle results=new Bundle();
         try{
             Context c=getTargetContext();
+            check((c.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)==0,"App backup disabled");
+            check(c.getDrawable(R.mipmap.ic_ring)!=null,"Adaptive launcher icon loads on this Android version");
+            check(c.getResources().getQuantityString(R.plurals.removed_count,1,1).equals("Removed 1 unused sound."),"Singular sound count");
+            check(c.getResources().getQuantityString(R.plurals.removed_count,2,2).equals("Removed 2 unused sounds."),"Plural sound count");
+            try(android.content.res.XmlResourceParser parser=c.getResources().getXml(R.xml.ring_data_extraction)){
+                boolean cloud=false,transfer=false;int excluded=0;
+                for(int event=parser.next();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=parser.next()){
+                    if(event!=org.xmlpull.v1.XmlPullParser.START_TAG)continue;
+                    if("cloud-backup".equals(parser.getName()))cloud=true;
+                    if("device-transfer".equals(parser.getName()))transfer=true;
+                    if("exclude".equals(parser.getName()))excluded++;
+                }
+                check(cloud&&transfer&&excluded==18,"Explicit cloud and transfer exclusion rules");
+            }
             // Check that the pinned native engine can unpack on the emulator without
             // contacting YouTube or downloading any external media.
             YouTubeImport.initialize(c);
