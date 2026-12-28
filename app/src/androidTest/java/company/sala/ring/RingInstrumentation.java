@@ -125,6 +125,7 @@ public final class RingInstrumentation extends Instrumentation {
                 Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 Activity a=startActivitySync(launch);waitForIdleSync();
                 awaitText(a,"Choose a song or video to get started.");
+                capture("01-home");
                 // Intercept the internal activity. Do not fetch any external media.
                 Uri searchUri=YouTubeSearchActivity.searchUri("a & b");
                 check("m.youtube.com".equals(searchUri.getHost())&&"a & b".equals(searchUri.getQueryParameter("search_query")),"Search URL encoding");
@@ -166,6 +167,7 @@ public final class RingInstrumentation extends Instrumentation {
                     });
                     android.app.AlertDialog confirmation=awaitLinkDialog(a,c.getString(R.string.youtube_confirm_title));
                     check(selectedMonitor.getHits()==1,"Selected result delivered");
+                    capture("02-import-confirmation");
                     runOnMainSync(()->confirmation.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());waitForIdleSync();
                     runOnMainSync(()->{
                         check(visibleText(a,"Continue"),"Cancelled confirmation leaves link available");
@@ -182,6 +184,7 @@ public final class RingInstrumentation extends Instrumentation {
                     findText(a.getWindow().getDecorView(),"My Ringtones").performClick();
                 });
                 awaitText(a,"No saved ringtones yet. Create one to see it here.");
+                capture("03-empty-library");
                 runOnMainSync(a::finish);waitForIdleSync();
 
                 File corrupt=sessions.create();Files.write(corrupt.toPath(),new byte[]{0,1,2,3});
@@ -209,6 +212,7 @@ public final class RingInstrumentation extends Instrumentation {
                         awaitText(repaired,"Choose your favourite part");
                         check(picker.getHits()==1,"Picker result returned to editor");
                         check(sessions.load()!=null&&sessions.load().file().length()>44,"Private copy imported");
+                        capture("04-imported-editor-short");
                     }finally{removeMonitor(picker);}
                 }finally{runOnMainSync(repaired::finish);waitForIdleSync();c.getContentResolver().delete(fixture,null,null);sessions.clear();}
 
@@ -232,6 +236,7 @@ public final class RingInstrumentation extends Instrumentation {
                     findText(restored.getWindow().getDecorView(),"Set ringtone").performClick();
                 });
                 awaitText(restored,"Your sound is ready!");
+                capture("05-success");
                 runOnMainSync(()->{
                     check(visibleText(restored,"Test sound")&&visibleText(restored,"Undo change"),"Success screen has test and undo");
                     findText(restored.getWindow().getDecorView(),"Undo change").performClick();
@@ -239,6 +244,7 @@ public final class RingInstrumentation extends Instrumentation {
                 awaitText(restored,"Your previous sound has been restored.");
                 runOnMainSync(()->findText(restored.getWindow().getDecorView(),"My Ringtones").performClick());
                 awaitText(restored,"Saved sounds: 1");
+                capture("06-saved-library");
                 runOnMainSync(()->{
                     check(visibleText(restored,"Use again")&&visibleText(restored,"Rename")&&visibleText(restored,"Delete"),"Library actions visible");
                     restored.finish();
@@ -246,11 +252,102 @@ public final class RingInstrumentation extends Instrumentation {
                 waitForIdleSync();sessions.clear();ToneStore.removeUnused(c,new JobControl(30000));
             }finally{src.delete();out.delete();encoded.delete();}
             results.putString("RING_TESTS","PASS");
+            try{extraAudit(c);results.putString("UX_AUDIT","PASS");}
+            catch(Throwable auditFailure){results.putString("UX_AUDIT","INCOMPLETE");results.putString("UX_DETAIL",android.util.Log.getStackTraceString(auditFailure));}
             finish(Activity.RESULT_OK,results);
         }catch(Throwable failure){
             results.putString("RING_TESTS","FAIL");results.putString("stack",android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED,results);
         }
+    }
+    private void capture(String label)throws Exception{
+        waitForIdleSync();Thread.sleep(450);
+        File dir=new File(getTargetContext().getFilesDir(),"ux-audit");dir.mkdirs();
+        android.graphics.Bitmap image=getUiAutomation().takeScreenshot();
+        if(image==null){android.util.Log.w("RingAudit","Screenshot unavailable: "+label);return;}
+        try(java.io.OutputStream out=new java.io.FileOutputStream(new File(dir,label+".png"))){
+            image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+        }finally{image.recycle();}
+        System.out.println("UX_CAPTURE "+label);
+    }
+    private void shell(String command)throws Exception{
+        android.os.ParcelFileDescriptor result=getUiAutomation().executeShellCommand(command);
+        try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(result)){byte[] b=new byte[4096];while(in.read(b)!=-1){}}
+    }
+    private void click(Activity a,String label){
+        runOnMainSync(()->{
+            android.view.View v=findText(a.getWindow().getDecorView(),label);
+            check(v!=null,"Missing "+label);v.performClick();
+        });
+        waitForIdleSync();
+    }
+    private void extraAudit(Context c)throws Exception{
+        // Seed ordinary local search history; never issue these searches.
+        java.util.ArrayList<String> history=new java.util.ArrayList<>();
+        for(int i=1;i<=20;i++)history.add("My recording "+i);
+        c.getSharedPreferences("ring-search",Context.MODE_PRIVATE).edit().putString("recent",String.join("\n",history)).commit();
+        Intent launch=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Activity home=startActivitySync(launch);awaitText(home,"Choose a song or video to get started.");
+        click(home,"Show all recent searches");capture("07-expanded-history");
+        click(home,"Show fewer searches");capture("08-four-recent-searches");
+        click(home,"Clear search history");capture("09-cleared-history");
+        // Test actual WebView search page without selecting, opening or downloading media.
+        runOnMainSync(()->{
+            findInput(home.getWindow().getDecorView(),"Song or artist").setText("Ring QA local nonmusical fixture 558bd28b75f1 20261228");
+        });
+        ActivityMonitor browserMonitor=addMonitor(YouTubeSearchActivity.class.getName(),null,false);
+        Activity search=null;
+        try{
+            click(home,"Search YouTube");
+            search=waitForMonitorWithTimeout(browserMonitor,10000);
+            if(search!=null){
+                Thread.sleep(8000);capture("10-live-search-at-8s");
+                Thread.sleep(26000);capture("11-live-search-at-34s");
+                Activity browser=search;runOnMainSync(browser::finish);waitForIdleSync();
+            }else System.out.println("UX_SEARCH_ACTIVITY_NOT_OBSERVED");
+        }finally{removeMonitor(browserMonitor);}
+        runOnMainSync(home::finish);waitForIdleSync();
+        // Nonmusical 90-second synthetic signal (not a copyrighted recording).
+        SessionStore sessions=new SessionStore(c);sessions.clear();File longSource=sessions.create();
+        int rate=16000,seconds=90;ByteBuffer pcm=ByteBuffer.allocate(rate*seconds*2).order(ByteOrder.LITTLE_ENDIAN);
+        java.util.Random rand=new java.util.Random(42);
+        for(int i=0;i<rate*seconds;i++){
+            int amp=(i/rate/10%3==0)?4000:10000;
+            pcm.putShort((short)(rand.nextInt(amp*2)-amp));
+        }
+        pcm.flip();try(WavWriter w=new WavWriter(longSource,rate,1)){w.write(pcm,0,pcm.remaining());}
+        sessions.save(new SessionStore.State(longSource,"My recording.wav","My recording",0,12000,30,0,false,true,true,0),true);
+        Activity editor=startActivitySync(launch);awaitText(editor,"Your last clip is ready.");
+        try{awaitText(editor,"Suggested clips");}catch(AssertionError ignored){System.out.println("UX_ANALYSIS_NOT_READY");}
+        capture("12-long-editor");
+        click(editor,"More options");capture("13-advanced-open-at-top");
+        runOnMainSync(()->{
+            android.view.View name=findInput(editor.getWindow().getDecorView(),"Sound name");
+            if(name!=null)name.requestRectangleOnScreen(new android.graphics.Rect(0,0,name.getWidth(),name.getHeight()),true);
+        });
+        capture("14-advanced-name");
+        click(editor,"Hide options");
+        // Test actual preview on the emulator; audio is generated noise.
+        click(editor,"Preview");Thread.sleep(3000);capture("15-preview");
+        runOnMainSync(()->{
+            android.view.View stop=findText(editor.getWindow().getDecorView(),"Stop preview");if(stop!=null)stop.performClick();
+        });
+        shell("appops set company.sala.ring WRITE_SETTINGS deny");
+        waitForIdleSync();
+        if(!android.provider.Settings.System.canWrite(c)){
+            click(editor,"Set ringtone");capture("16-permission-guidance");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);waitForIdleSync();
+        }else System.out.println("UX_PERMISSION_NOT_REVOKED");
+        shell("appops set --uid company.sala.ring WRITE_SETTINGS allow");shell("appops set company.sala.ring WRITE_SETTINGS allow");
+        runOnMainSync(()->editor.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+        Thread.sleep(1400);capture("17-landscape-editor");
+        runOnMainSync(()->editor.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+        Thread.sleep(900);runOnMainSync(editor::finish);waitForIdleSync();
+        // Large-text, narrow-screen rendering.
+        shell("settings put system font_scale 1.5");Thread.sleep(1500);
+        Activity large=startActivitySync(launch);awaitText(large,"Your last clip is ready.");
+        capture("18-large-text-editor");click(large,"Back");capture("19-large-text-home");
+        runOnMainSync(large::finish);waitForIdleSync();shell("settings put system font_scale 1.0");sessions.clear();
     }
     private static WaveformView findWave(android.view.View view){
         if(view instanceof WaveformView wave)return wave;
