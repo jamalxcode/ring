@@ -1,4 +1,27 @@
-# Ring 2.3.0 test report
+# Ring 2.3.1 test report
+
+Review date: 28 December 2026  
+Tested source: [bdaf1a7](https://github.com/jamalxcode/ring/commit/bdaf1a7d594e569eb4cd2ec568d561f5c698a5c6)  
+[Release](https://github.com/jamalxcode/ring/releases/tag/v2.3.1-test) · [Android 10 and 15 tests, screenshots and packaging](https://github.com/jamalxcode/ring/actions/runs/52215364645) · [Independent CI](https://github.com/jamalxcode/ring/actions/runs/52215364663)
+
+| Check | Result |
+| --- | --- |
+| Java unit tests, APK build | Passed |
+| Android lint | Zero errors, three existing warnings (back navigation compatibility, intentional WebView JavaScript, legacy launcher icon resources) |
+| Android 10, API 29 emulator | Passed |
+| Android 15, API 35 emulator | Passed |
+| Local WAV and AAC import/conversion, previews, sound categories, history, undo/reuse/delete | Passed |
+| Cold launch on Home, continue clip, limited history and full history dialog, contextual short-clip presets, grouped options, success actions, explicit review | Passed |
+| Landscape waveform | Passed new on-screen geometry assertion. The waveform and type selector are laid out to make editing accessible without initial scrolling on the tested landscape emulator. |
+| Live search UI and 1.5x font scaling | Passed on preceding 2.3.0 [responsive UX audit](https://github.com/jamalxcode/ring/actions/runs/52214527896); search implementation unchanged in 2.3.1. |
+| ARM64 APK and universal APK | Signature, app version and checksum verified by the gated release workflow; both published direct download links returned HTTP 200 with Android APK content type. |
+| Owner-controlled signing | Pipeline available, but this release is a debug-signed test build; a permanent key has not been configured. |
+
+The separate 2.3.0 responsive audit identified a landscape waveform that initially fell below the visible area. Version 2.3.1 corrects this and adds a regression assertion. It also removes 11 nonfatal resource/localization warnings. Locally generated, nonmusical audio was used for media tests; no protected music was fetched. Physical Samsung device testing, an actual permitted remote media download end to end and upgrading from a differently signed APK remain unverified.
+
+---
+
+## Previous report: Ring 2.3.0
 
 Review date: 28 December 2026  
 Tested and released source: [82c6256](https://github.com/jamalxcode/ring/commit/82c62563029c16c154553fa672c9657b290177ff)  

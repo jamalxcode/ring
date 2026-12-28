@@ -1,8 +1,8 @@
-# Ring 2.3.0
+# Ring 2.3.1
 
-**[Download Ring 2.3.0 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-test.apk)**
+**[Download Ring 2.3.1 APK for Android (ARM64)](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-test.apk)**
 
-[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.3.0-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.3.0-test/Ring-2.3.0-source.tar.gz)
+[Universal APK](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-universal-test.apk) · [Release page](https://github.com/jamalxcode/ring/releases/tag/v2.3.1-test) · [SHA-256 checksum](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-test.apk.sha256) · [Source archive](https://github.com/jamalxcode/ring/releases/download/v2.3.1-test/Ring-2.3.1-source.tar.gz)
 
 Use the first link for most modern Android phones, including recent Samsung devices. Use the universal APK if your phone needs another supported architecture. Tap the link on your phone, open the APK, and follow Android’s installation prompts. No login or ZIP extraction is required. This is a debug-signed test build. If an older version cannot be upgraded because its signing key differs, uninstall that older test build first (its private editing session may be lost). Live YouTube website behavior and permitted-source imports have not yet been verified end to end on a physical phone. The release passed compilation, lint (no errors), unit tests, and Android 10 and Android 15 emulator instrumentation. Both published APK links were verified. See the [test report](TEST_REPORT.md).
 
@@ -24,7 +24,7 @@ The simple editor is the default. **More options** opens precise trimming (start
 
 **My Ringtones** lists Ring-created sounds still available to the app. Preview, reuse, rename the library label, or delete an individual sound. Renaming leaves the Android file and existing assignments unchanged. Ring protects defaults and undo sounds; a sound assigned manually to a contact, app or alarm may still be in use. **Review saved sounds** replaces bulk cleanup: review each sound and confirm deletion individually. No background cleanup deletes saved ringtones.
 
-**Settings & help** includes privacy, sound settings, restoring previous defaults and a guide to saving your own video. No manual configuration is required to preview or prepare a sound. Ring follows Android language, including English and Arabic resources, and supports large text and right-to-left layout. Button rows adapt to available space; narrow/large-text screens use a sound type selector and wide landscape or foldable screens use a two-column editor. The waveform includes accessible range actions and keyboard adjustments.
+**Settings & help** includes privacy, sound settings, restoring previous defaults and a guide to saving your own video. No manual configuration is required to preview or prepare a sound. Ring follows Android language, including English and Arabic resources, and supports large text and right-to-left layout. Button rows adapt to available space; narrow/large-text screens use a sound type selector and wide landscape or foldable screens use a two-column editor with the waveform and sound type presented side by side. The waveform includes accessible range actions and keyboard adjustments.
 
 ### Links and content
 Ring accepts a shared or pasted single-video YouTube link for original audio
@@ -98,7 +98,7 @@ Secrets and variables > Actions:
 - `RING_KEY_ALIAS`: signing alias
 - `RING_KEY_PASSWORD`: signing key password
 
-Set the repository Actions variable `RING_CERT_SHA256` to the signing certificate fingerprint (from a previously signed APK). Ring 2.3.0’s automatic release workflow requires all four owner signing secrets and this fingerprint together; incomplete configurations fail closed. When none are configured, it publishes labeled debug test APKs only. This is a one-time maintainer setup; app users never enter keys or configure signing. Do not put the keystore or passwords in source control.
+Set the repository Actions variable `RING_CERT_SHA256` to the signing certificate fingerprint (from a previously signed APK). Ring’s automatic release workflow requires all four owner signing secrets and this fingerprint together; incomplete configurations fail closed. When none are configured, it publishes labeled debug test APKs only. This is a one-time maintainer setup; app users never enter keys or configure signing. Do not put the keystore or passwords in source control.
 Run the workflow on a reviewed main branch. Leave **publish** off for a
 private signed test artifact, or enable it to publish the versioned signed
 APK to GitHub Releases after signature verification. Users can then download
@@ -145,6 +145,9 @@ Locally, provide the password/alias environment variables plus
   denial and later grant, multiple tracks, cloud content providers,
   interruption and process death, direct authorized URLs, all sound
   categories, hardware volume/DND, custom settings, and signed upgrades.
+
+## Changes in 2.3.1
+Polished narrow and landscape layouts: compact waveform, duration controls, sound destination alongside the waveform on wide displays, clear button spacing, and removal of retired resource/localization warnings.
 
 ## Changes in 2.3.0
 Responsive Home with fixed primary choices, separate search history, cold-launch resume option, type-specific clip presets, visible sound destination, collapsible editing groups, progress and retry controls, individual sound review, improved successful-installation actions and signing-aware release validation.
