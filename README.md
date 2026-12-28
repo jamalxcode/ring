@@ -11,6 +11,20 @@ and set it as a phone ringtone, notification or alarm. Ring converts audio on
 the device, without a Ring account, Ring advertising or a conversion service. The embedded
 YouTube website may display its own content and consent prompts.
 
+## Project documentation
+
+| Document | What it covers |
+| --- | --- |
+| [GOALS.md](GOALS.md) | Product vision, priorities, five UX specifications and remaining milestones |
+| [DESIGN.md](DESIGN.md) | Screen flows, architecture, media processing, permissions and release design |
+| [CONVERSATION.md](CONVERSATION.md) | Project-only conversation and chronological decision log |
+| [UX_ACCEPTANCE.md](UX_ACCEPTANCE.md) | Screen-by-screen UX acceptance, test coverage and open deviations |
+| [TEST_REPORT.md](TEST_REPORT.md) | Release verification, regression checks and known limitations |
+
+**Project goal:** Make the common ringtone task as quick, simple and recoverable as possible,
+without a Ring account, API key or conversion server, while honoring Android permissions
+and permitted-source restrictions.
+
 ## Usability update
 
 Ring now uses native search suggestions and duration selection, a focused Home,
